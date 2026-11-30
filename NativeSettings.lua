@@ -602,14 +602,21 @@ local function CreateMailPage()
     AddCheckbox(category, "mail.autoOpen", "Collect incoming mail automatically",
         "Take items and gold from incoming mail automatically when the mailbox opens. " ..
         "Hold the intent rule bypass key until the mailbox opens to skip collection for that visit. " ..
-        "Using Wild Mail stops further automatic collection for the visit.", "mail")
+        "Wild Mail or gold-only collection stops this option for the visit.", "mail")
+    AddCheckbox(category, "mail.autoCollectGold", "Collect only gold on open",
+        "Take gold, not items, when you open either mailbox view. This overrides collection of items and gold. " ..
+        "Hold the intent rule bypass key on open to skip automatic collection for the visit.", "mailgold")
+    AddCheckbox(category, "mail.deleteAfterGold", "Delete mail after collecting gold",
+        "Delete letters that Wild empties with gold-only collection. This also deletes letter text. " ..
+        "This applies to the Collect gold button and automatic gold collection. The unread mail setting still applies.",
+        "maildeletegold")
     AddCheckbox(category, "mail.autoSend", "Run Mail rules on open",
         "Send bag items that match enabled Mail rules when you open a mailbox. " ..
         "Hold the rule bypass key on open to skip automatic sending for that visit. " ..
         "You can still use Process rules on the Send tab.", "mailautosend")
     AddCheckbox(category, "mail.showInboxBrowser", "Use Wild mailbox",
         "Replace the native mailbox window with List, Items, and Send tabs. " ..
-        "This skips Wild's automatic collection of incoming mail for the visit.", "inbox")
+        "This skips automatic collection of items and gold, but not gold-only collection.", "inbox")
     AddDropdown(category, "mail.inboxSort", "Attachment sort order", Settings.VarType.String,
         Wild.INBOX_SORT_OPTIONS, "Sort the mail attachment grid without changing the order of letters in the Inbox.")
     AddCheckbox(category, "mail.keepUnread", "Keep unread mail when deleting empty mail",

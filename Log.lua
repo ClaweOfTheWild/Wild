@@ -4,11 +4,11 @@ local ADDON_NAME, Wild = ...
 local MAX_LOG_ENTRIES = 5000
 local RESULT_FIELDS = {
     "action", "status", "itemID", "link", "count", "copper",
-    "source", "target", "recipient", "unconfirmedCount", "unconfirmedCopper", "reason", "errorType",
+    "source", "target", "recipient", "sender", "subject", "unconfirmedCount", "unconfirmedCopper", "reason", "errorType",
 }
 local ACTION_VERBS = {
     sell = "Sold", deposit = "Deposited", withdraw = "Withdrew",
-    transfer = "Transferred", mail = "Mailed", destroy = "Destroyed",
+    transfer = "Transferred", mail = "Mailed", destroy = "Destroyed", collect_gold = "Collected",
 }
 local BANK_NAMES = { character = "Character bank", warband = "Warband bank", guild = "Guild bank" }
 
@@ -54,7 +54,7 @@ function Wild.Log(source, msg)
 end
 
 --- Format a confirmed item or gold result using the current money display.
---- @param action string sell, deposit, withdraw, transfer, mail, or destroy
+--- @param action string sell, deposit, withdraw, transfer, mail, destroy, or collect_gold
 --- @param result table Item quantity or copper amount, with its actual route
 --- @return string Display message without the Wild chat prefix
 function Wild.FormatActionResult(action, result)
@@ -76,13 +76,15 @@ function Wild.FormatActionResult(action, result)
             .. " to " .. (BANK_NAMES[result.target] or result.target)
     elseif action == "mail" then
         message = message .. " to " .. result.recipient
+    elseif action == "collect_gold" then
+        message = message .. " from " .. Wild.EscapeChatText(result.sender) .. ": " .. Wild.EscapeChatText(result.subject)
     end
     return message .. "."
 end
 
 --- Save one newly confirmed quantity. Result tables are copied, not retained.
 --- @param source string Processor name
---- @param action string sell, deposit, withdraw, transfer, mail, or destroy
+--- @param action string sell, deposit, withdraw, transfer, mail, destroy, or collect_gold
 --- @param result table Confirmed count and item metadata, or copper for gold; not a running total
 function Wild.LogAction(source, action, result)
     assert(ACTION_VERBS[action], "Unknown item action")
@@ -101,6 +103,7 @@ function Wild.LogAction(source, action, result)
     if result.copper then message = message .. "; copper=" .. result.copper end
     message = message .. "; from " .. details.source
     if details.target then message = message .. "; to " .. details.target end
+    if action == "collect_gold" then message = message .. "; " .. result.sender .. ": " .. result.subject end
     WriteLogEntry(source, message, "action", details)
 end
 

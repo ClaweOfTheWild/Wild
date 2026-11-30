@@ -7,6 +7,7 @@ Wild.InboxBulk = Inbox
 local CONFIRMATION = "WILD_INBOX_BULK_CONFIRM"
 local CONFIRMATION_TIMEOUT = 10
 local COMMAND_INTERVAL = 0.15
+local PARTIAL_GOLD_RESULT = "Gold collection finished for loaded mail. WoW has not loaded the rest."
 local batch
 
 function Inbox.ReadMessage(index)
@@ -70,9 +71,10 @@ function Inbox.ReadLoaded()
 end
 
 -- A removal may shift indexes, but only the requested letter may disappear.
-function Inbox.SameLoaded(before, now, changedIndex, replacement)
+function Inbox.SameLoaded(before, now, changedIndex, replacement, allowAppended)
     local removed = changedIndex and not replacement
-    if #now ~= #before - (removed and 1 or 0) then return false end
+    local count = #before - (removed and 1 or 0)
+    if #now < count or (#now > count and not allowAppended) then return false end
     for index, message in ipairs(before) do
         if index ~= changedIndex or not removed then
             local currentIndex = removed and index > changedIndex and index - 1 or index
@@ -93,6 +95,7 @@ local function NextRequest(message, action, keepUnread)
         and (not keepUnread or message.wasRead) then
         return "delete"
     end
+    if action == "gold" and message.money > 0 then return "money" end
     if action == "open" then
         if message.money > 0 then return "money" end
         for _, item in ipairs(message.attachments) do
@@ -101,18 +104,28 @@ local function NextRequest(message, action, keepUnread)
     end
 end
 
+local function FindGold(messages)
+    for index = #messages, 1, -1 do
+        if NextRequest(messages[index], "gold") then return index end
+    end
+end
+
 local function GetBlock()
-    if not MailFrame:IsVisible() or OpenMailFrame:IsShown() then return "Close the letter and return to the inbox." end
+    if not MailFrame or not MailFrame:IsVisible() or (OpenMailFrame and OpenMailFrame:IsShown()) then
+        return "Close the letter and return to the inbox."
+    end
     if InCombatLockdown() then return "Leave combat before processing mail." end
     if GetCursorInfo() then return "Clear the cursor before processing mail." end
     if Wild.IsMailSendBusy() then return "Wait for Mail rules to finish." end
-    if C_Mail.IsCommandPending() or (SendMailFrameLockSendMail and SendMailFrameLockSendMail:IsShown()) then
+    if C_Mail.IsCommandPending() or (SendMailFrameLockSendMail and SendMailFrameLockSendMail:IsShown())
+        or (OpenAllMail and OpenAllMail.timeUntilNextRetrieval) then
         return "Wait for WoW to finish the current mail action."
     end
 end
 
 local function Finish(run, message, warning)
     batch = nil
+    if warning and run.automatic then run.visit.goldStopped = true end
     if run.timer then run.timer:Cancel() end
     if run.confirming then StaticPopup_Hide(CONFIRMATION, run) end
     run.report(message, warning)
@@ -133,16 +146,47 @@ local function KeepUnread()
     return Wild.GetSetting("mail.keepUnread") == true
 end
 
-local function Dispatch(run, current)
+local function ReportGold(message, warning)
+    if Wild.UpdateInboxGoldControls then Wild.UpdateInboxGoldControls() end
+    if warning then
+        Wild.Warn("Mail", message, { action = "collect_gold", status = "stopped" })
+    elseif message then
+        Wild.Print("|cff00ccffWild:|r " .. message)
+    end
+end
+
+local function Dispatch(run, current, index, deleteGold)
+    if run.automatic and Wild.GetSetting("mail.autoCollectGold") ~= true then
+        run.visit.goldStopped = true
+        return Finish(run)
+    end
+    if not index then
+        if run.automatic or run.total <= #current then return Finish(run) end
+        if #current >= run.maxLoaded then return Finish(run, PARTIAL_GOLD_RESULT) end
+
+        -- The native inbox can refill a freed slot after the pickup acknowledgment.
+        run.index, run.moneyBefore = nil, nil
+        run.timer = C_Timer.NewTimer(CONFIRMATION_TIMEOUT, function()
+            if batch == run then Finish(run, PARTIAL_GOLD_RESULT) end
+        end)
+        return true
+    end
     local blocked = GetBlock()
     if blocked then return Finish(run, blocked, true) end
     if run.action == "delete" and KeepUnread() ~= run.keepUnread then
         return Finish(run, "The unread mail setting changed. Start deletion again.", true)
     end
 
-    local index = run.targets[#run.targets]
     local message = current[index]
-    local request, item = NextRequest(message, run.action, run.keepUnread)
+    if deleteGold then
+        local live = Inbox.ReadMessage(index)
+        if not Inbox.SameMessage(message, live) then
+            return Finish(run, "The letter changed before it could be deleted. Stopped gold collection.", true)
+        end
+        message = live
+    end
+    local keepUnread = run.keepUnread or (deleteGold and KeepUnread())
+    local request, item = NextRequest(message, deleteGold and "delete" or run.action, keepUnread)
     if not request then return Finish(run, "A letter is no longer eligible. Start again.", true) end
     if request == "item" and not item.isCurrency and C_Container.CalculateTotalNumberOfFreeBagSlots() == 0 then
         return Finish(run, "The bags are full. Stopped opening mail.", true)
@@ -164,8 +208,13 @@ local function Dispatch(run, current)
     end
 
     run.expected = remaining
+    run.index = index
+    run.moneyBefore = run.action == "gold" and request == "money" and GetMoney() or nil
     run.timer = C_Timer.NewTimer(CONFIRMATION_TIMEOUT, function()
-        if batch == run then Finish(run, "WoW did not confirm the mail action. Stopped the batch.", true) end
+        if batch == run then
+            local action = run.moneyBefore and "gold pickup" or "mail action"
+            Finish(run, "WoW did not confirm the " .. action .. ". Stopped the batch.", true)
+        end
     end)
     if request == "money" then
         TakeInboxMoney(index)
@@ -179,16 +228,52 @@ local function Dispatch(run, current)
     return true
 end
 
+local function ConfirmGold(run, current, total, removed)
+    local deleteIndex
+    if run.moneyBefore then
+        local message = run.messages[run.index]
+        if GetMoney() - run.moneyBefore ~= message.money then return end
+        local result = { source = "inbox", target = "purse", copper = message.money,
+            sender = message.sender, subject = message.subject }
+        Wild.LogAction("Mail", "collect_gold", result)
+        Wild.Print("|cff00ccffWild:|r " .. Wild.FormatActionResult("collect_gold", result))
+        local keepUnread = run.keepUnread or KeepUnread()
+        if not removed and #current == #run.messages and total == run.total
+            and run.deleteAfterGold and Wild.GetSetting("mail.deleteAfterGold") == true
+            and (not keepUnread or message.wasRead) and NextRequest(current[run.index], "delete", keepUnread) then
+            deleteIndex = run.index
+        end
+    end
+    if batch ~= run then return end
+    run.timer:Cancel()
+    run.messages, run.total = current, total
+    run.maxLoaded = math.max(run.maxLoaded, #current)
+    Dispatch(run, current, deleteIndex or FindGold(current), deleteIndex ~= nil)
+end
+
 local function ConfirmProgress(run)
-    local current = Inbox.ReadLoaded()
-    if Inbox.SameLoaded(run.messages, current) then return end
-    local index = run.targets[#run.targets]
+    local current, total = Inbox.ReadLoaded()
+    if not run.index then
+        local index = FindGold(current)
+        if not index and total > #current and #current < run.maxLoaded then return end
+        run.timer:Cancel()
+        run.messages, run.total = current, total
+        run.maxLoaded = math.max(run.maxLoaded, #current)
+        return Dispatch(run, current, index)
+    end
+    local canRefill = run.action == "gold" and run.total > #run.messages
+    local refilledAfterRemoval = canRefill and total == run.total - 1
+    if not refilledAfterRemoval and Inbox.SameLoaded(run.messages, current) then return end
+    local index = run.index
     local expected = run.expected
     local empty = not expected or (expected.money == 0 and expected.itemCount == 0)
-    local removed = empty and Inbox.SameLoaded(run.messages, current, index)
-    if not removed and (not expected or not Inbox.SameLoaded(run.messages, current, index, expected)) then
+    -- WoW may refill the loaded window after a removal. Match the old letters before any appended mail.
+    local removed = empty and Inbox.SameLoaded(run.messages, current, index, nil, refilledAfterRemoval)
+    local retained = expected and Inbox.SameLoaded(run.messages, current, index, expected, canRefill and total == run.total)
+    if not removed and not retained then
         return Finish(run, "The inbox changed unexpectedly. Stopped the batch.", true)
     end
+    if run.action == "gold" then return ConfirmGold(run, current, total, removed) end
 
     run.timer:Cancel()
     run.messages = current
@@ -198,7 +283,7 @@ local function ConfirmProgress(run)
             or run.action == "return" and "Mail returned." or "Empty mail deleted."
         return Finish(run, result)
     end
-    Dispatch(run, current)
+    Dispatch(run, current, run.targets[#run.targets])
 end
 
 local function ScheduleProgress(run)
@@ -223,7 +308,7 @@ local function Begin(run)
         return Finish(run, "The inbox changed. Check the mail and start again.", true)
     end
     run.report("Processing mail...")
-    return Dispatch(run, current)
+    return Dispatch(run, current, run.targets[#run.targets])
 end
 
 StaticPopupDialogs[CONFIRMATION] = {
@@ -283,8 +368,44 @@ function Inbox.Start(action, messages, total, selected, report)
     return true
 end
 
+function Inbox.StartGold(visit)
+    if batch then return false, "Finish the current bulk mail action first." end
+    local blocked = GetBlock()
+    if blocked then return false, blocked end
+    if GameLimitedMode_IsActive and GameLimitedMode_IsActive() then
+        return false, "This account cannot collect gold from mail."
+    end
+    local current, total = Inbox.ReadLoaded()
+    local index = FindGold(current)
+    if not index then return false, "No eligible gold in loaded mail." end
+
+    local automatic = visit ~= nil
+    visit = visit or Wild.OpenIntentVisit("mail")
+    visit.goldCollectionStarted = true
+    local run = {
+        action = "gold", messages = current, total = total, report = ReportGold,
+        automatic = automatic, visit = visit, maxLoaded = #current, keepUnread = KeepUnread(),
+        deleteAfterGold = Wild.GetSetting("mail.deleteAfterGold") == true,
+    }
+    batch = run
+    run.report()
+    return Dispatch(run, current, index)
+end
+
+function Inbox.ScheduleAutoGold(visit)
+    if batch or visit.goldStopped or visit.goldCheckScheduled or Wild.GetSetting("mail.autoCollectGold") ~= true then return end
+    visit.goldCheckScheduled = true
+    C_Timer.After(0, function()
+        visit.goldCheckScheduled = nil
+        if not visit.closed and not visit.goldStopped and Wild.GetSetting("mail.autoCollectGold") == true then
+            Inbox.StartGold(visit)
+        end
+    end)
+end
+
 local events = CreateFrame("Frame")
-for _, event in ipairs({ "MAIL_INBOX_UPDATE", "MAIL_SUCCESS", "MAIL_FAILED", "MAIL_CLOSED", "PLAYER_REGEN_DISABLED" }) do
+for _, event in ipairs({ "MAIL_INBOX_UPDATE", "MAIL_SUCCESS", "MAIL_FAILED", "MAIL_CLOSED", "PLAYER_MONEY",
+    "PLAYER_REGEN_DISABLED" }) do
     events:RegisterEvent(event)
 end
 events:SetScript("OnEvent", function(_, event)
@@ -294,7 +415,7 @@ events:SetScript("OnEvent", function(_, event)
         Inbox.Cancel("Stopped the bulk mail action.")
     elseif event == "MAIL_FAILED" and not run.confirming then
         Finish(run, "WoW rejected the mail action. Stopped the batch.", true)
-    elseif not run.confirming then
+    elseif not run.confirming and (event ~= "PLAYER_MONEY" or run.moneyBefore) then
         ScheduleProgress(run)
     end
 end)

@@ -52,6 +52,8 @@ local FEATURE_NAMES = {
     auctionhouse     = "Auction House Defaults",
     craftingorders   = "Crafting Orders Defaults",
     mail             = "Automatic Incoming Mail Collection",
+    mailgold         = "Automatic Gold Collection",
+    maildeletegold   = "Delete Mail After Collecting Gold",
     mailautosend     = "Automatic Mail Rules",
     inbox            = "Wild Mailbox",
     inboxkeepunread  = "Keep Unread Mail",
@@ -143,7 +145,7 @@ RegisterCommand("status", { { "", "Show the client mode and feature states." } }
         "circle", "casthistory", "repair", "loot", "autoloot",
         "bank", "bankcharacter", "bankguild",
         "reputation", "delve", "tooltip",
-        "auctionhouse", "craftingorders", "mail", "mailautosend", "inbox",
+        "auctionhouse", "craftingorders", "mail", "mailgold", "maildeletegold", "mailautosend", "inbox",
         "dungeonbar", "autoreply", "autoaccept", "autohandin", "volume",
         "durabilityequipped", "durabilitytotal", "durabilitybags",
         "speed", "dialog", "soiree",
@@ -232,14 +234,24 @@ RegisterCommand("containers", {
 end)
 
 RegisterCommand("mail", {
-    { "[on|off]", "Show or set automatic collection of incoming mail." },
+    { "[on|off]", "Show or set automatic collection of items and gold from incoming mail." },
     { "autosend [on|off]", "Show or set whether Mail rules run when you open a mailbox." },
+    { "collectgold", "Collect only gold from all loaded mail at an open inbox." },
+    { "deletegoldmail [on|off]", "Show or set whether gold-only collection deletes letters it empties, including their text." },
+    { "gold [on|off]", "Show or set whether opening a mailbox collects only gold." },
     { "preview", "Show the outgoing Mail rule plan at an open mailbox without sending." },
     { "run", "Run Mail rules at an open mailbox. Finish or clear the draft first." },
 }, function(args)
     local action = args[1] and args[1]:lower()
     if action == "autosend" and #args <= 2 then
         if HandleGenericFeature("mailautosend", { args[2] }) then return end
+    elseif action == "gold" and #args <= 2 then
+        if HandleGenericFeature("mailgold", { args[2] }) then return end
+    elseif action == "deletegoldmail" and #args <= 2 then
+        if HandleGenericFeature("maildeletegold", { args[2] }) then return end
+    elseif action == "collectgold" and #args == 1 then
+        Wild.CollectInboxGold()
+        return
     elseif action == "preview" and #args == 1 then
         Wild.ShowMailRulePlan()
         return
@@ -250,7 +262,7 @@ RegisterCommand("mail", {
     elseif #args <= 1 and HandleGenericFeature("mail", args) then
         return
     end
-    PrintWarn("Usage: /wild mail [on|off|autosend [on|off]|preview|run]")
+    PrintWarn("Use /wild help for mail commands.")
 end)
 
 local INBOX_SCOPE_HELP = " Omit scope to use the selection, or all loaded mail if none is selected."
@@ -800,6 +812,8 @@ RegisterFeatureCommand("durabilitytotal", "Show or set the total durability over
 RegisterFeatureCommand("inboxkeepunread", "Show or set whether deleting empty mail keeps unread letters.")
 RegisterFeatureCommand("lfgfilters", "Legacy command. LFG Result Filters are not available.")
 RegisterFeatureCommand("mailautosend", "Show or set whether Mail rules run when you open a mailbox.")
+RegisterFeatureCommand("maildeletegold", "Show or set whether gold-only collection deletes letters it empties, including their text.")
+RegisterFeatureCommand("mailgold", "Show or set whether opening a mailbox collects only gold.")
 RegisterFeatureCommand("reputation", "Show or set automatic collapse of reputation headers.", { "rep" })
 RegisterFeatureCommand("speed", "Show or set the movement speed display. Normal running speed is 100 percent.")
 RegisterFeatureCommand("tooltip", "Show or set item tooltip enhancements.")

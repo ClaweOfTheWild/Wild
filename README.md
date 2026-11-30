@@ -190,6 +190,30 @@ filters the grid, not the bulk actions.
 Deletion includes eligible unread letters by default. To keep them, turn on
 **Keep unread mail when deleting empty mail** in **Mail** settings.
 
+### Collect gold from mail
+
+Select **Collect gold** in the standard Inbox or on **List** or **Items** in
+Wild Mail. It collects gold from all mail WoW has loaded, regardless of which
+letters you checked. It leaves items in place and skips C.O.D. and GM mail.
+To collect gold when you open a mailbox, turn on **Collect only gold on open**
+under **Settings > AddOns > Wild > Mail**. It is off by default and takes
+precedence over **Collect incoming mail automatically** when both are on.
+For manual collection only, leave both automatic collection options off.
+
+**Delete mail after collecting gold** is also off by default. If enabled, it
+applies to manual and automatic gold collection. Wild deletes only letters
+that it just emptied and that WoW allows it to delete. This also deletes any
+letter text. The unread-mail setting still applies. WoW can remove some
+letters on its own after you take the gold.
+
+Wild saves the sender, subject, and amount of each confirmed pickup, even
+with debug mode off. Use `/wild log show collect_gold` to see the most recent
+gold entries. Use `/wild mail gold on|off`, `/wild mail collectgold`, or
+`/wild mail deletegoldmail on|off` to control the same options from chat.
+The Lua equivalents are `Wild.CollectInboxGold()` for manual collection and
+`Wild.SetSetting` with `mail.autoCollectGold` or `mail.deleteAfterGold` for
+configuration.
+
 The **Outgoing plan** on the left shows each planned message in send order,
 with its recipient, item names, and quantities. It updates when your bags or
 rules change. Wild skips soulbound items even if they match a Mail rule.
@@ -209,9 +233,8 @@ skips both automatic actions for the visit. It does not block **Process rules**.
 Use `/wild mail preview` to open the plan for the current visit without
 starting a send.
 
-Using Wild Mail stops Wild's automatic collection of incoming mail for the
-rest of that visit. Enable Wild Mail before you open a mailbox if you want to
-prevent collection from starting.
+Using Wild Mail stops automatic collection of both items and gold for the
+rest of that visit. It does not stop the separate gold-only option.
 
 For example, `/wild inbox search Honey Cake` opens **Items** and filters the
 grid. Hover over an icon for its mail and slot numbers. To take slot 2 from
@@ -527,7 +550,8 @@ action history. Replay formats item icons and money when displayed.
 `kind` (`action`, `warning`, or `debug`). Confirmed action records have
 `status = "confirmed"`, `action`, item `itemID`, `link`, and `count` where
 applicable, numeric `copper`, and the actual `source`, `target`, or `recipient`.
-Each record contains a new confirmed quantity, not a running total.
+Gold collection records also have `sender` and `subject`. Each record contains
+a new confirmed quantity, not a running total.
 
 Unresolved warnings use `unconfirmedCount` or `unconfirmedCopper` and a
 `reason`, not completed-action counts. Native client errors retain their
@@ -559,7 +583,8 @@ container discovery and event sequencing, plus the Soiree API shapes and manual
 fallback. Mail fixtures cover native send-field preparation and full Forever
 recipient names. Inventory fixtures cover confirmed sends, incomplete inbox
 data, and storage refreshes. Mailbox fixtures cover the native open sequence,
-tab selection, single-stack pickup, and scoped bulk actions with confirmations.
+tab selection, single-stack pickup, gold collection and logging, and scoped
+bulk actions with confirmations.
 WoW APIs are simulated because they are unavailable outside the client.
 A live Retail and Forever check must confirm merchant refusals, full banks,
 mail acknowledgments, deletion prompts, and displayed results. The local

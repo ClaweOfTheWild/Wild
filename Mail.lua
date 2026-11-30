@@ -33,11 +33,18 @@ local function RefreshMailRulePlan(warning)
     if Wild.UpdateMailRulePlan then Wild.UpdateMailRulePlan(warning) end
 end
 
+local function ScheduleAutoGold()
+    if mailboxVisit and mailboxVisit.autoGold and not mailboxVisit.sendStartPending and Wild.InboxBulk then
+        Wild.InboxBulk.ScheduleAutoGold(mailboxVisit)
+    end
+end
+
 local function AutoOpenMail(visit)
     if not Wild.GetSetting("mail.autoOpen") or Wild.IsFeatureEnabled("inbox") then return end
 
     local function OpenNext()
-        if visit.closed or visit.inboxBrowserOpened or not Wild.GetSetting("mail.autoOpen")
+        if visit.closed or visit.inboxBrowserOpened or visit.goldCollectionStarted
+            or Wild.GetSetting("mail.autoCollectGold") == true or not Wild.GetSetting("mail.autoOpen")
             or not MailFrame or not MailFrame:IsVisible() or (pendingMail and not isSending) then return end
         if GetInboxNumItems() == 0 then return end
         if not isSending and not C_Mail.IsCommandPending() then AutoLootMailItem(1) end
@@ -124,6 +131,7 @@ local function StopMailQueue(warning, keepPending, reason)
     automaticSend = false
     mailGeneration = mailGeneration + 1
     RefreshMailRulePlan(warning)
+    ScheduleAutoGold()
 end
 
 local function ScheduleMailStep(delay, callback)
@@ -424,8 +432,10 @@ end
 local frame = CreateFrame("Frame")
 frame:RegisterEvent("MAIL_SHOW")
 frame:RegisterEvent("MAIL_CLOSED")
+frame:RegisterEvent("MAIL_INBOX_UPDATE")
 frame:RegisterEvent("MAIL_SEND_SUCCESS")
 frame:RegisterEvent("MAIL_FAILED")
+frame:RegisterEvent("PLAYER_REGEN_ENABLED")
 frame:RegisterEvent("UI_ERROR_MESSAGE")
 
 frame:SetScript("OnEvent", function(self, event, ...)
@@ -437,19 +447,28 @@ frame:SetScript("OnEvent", function(self, event, ...)
         if mailboxVisit == visit then return end
         mailboxVisit = visit
         if visit.bypassed then return end
-        AutoOpenMail(visit)
+        visit.autoGold = Wild.GetSetting("mail.autoCollectGold") == true
+        if not visit.autoGold then AutoOpenMail(visit) end
         if Wild.GetSetting("mail.autoSend") == true then
             local generation = mailGeneration
+            visit.sendStartPending = true
             C_Timer.After(Wild.db.advanced.mailStartDelay, function()
-                if mailboxVisit == visit and mailGeneration == generation and Wild.GetSetting("mail.autoSend") == true then
+                if mailboxVisit ~= visit then return end
+                visit.sendStartPending = false
+                if mailGeneration == generation and Wild.GetSetting("mail.autoSend") == true then
                     StartMailSend(true)
                 end
+                ScheduleAutoGold()
             end)
+        else
+            ScheduleAutoGold()
         end
     elseif event == "MAIL_CLOSED" then
         Wild.CloseIntentVisit("mail")
         mailboxVisit = nil
         StopMailQueue(pendingMail and "Mailbox closed before the send was confirmed; stopped mail queue." or nil, true, "mailbox_closed")
+    elseif event == "MAIL_INBOX_UPDATE" or event == "PLAYER_REGEN_ENABLED" then
+        ScheduleAutoGold()
     elseif event == "MAIL_SEND_SUCCESS" then
         if pendingMail then
             local batch = pendingMail
@@ -466,6 +485,7 @@ frame:SetScript("OnEvent", function(self, event, ...)
             else
                 PrintMailSummary(false)
                 RefreshMailRulePlan()
+                ScheduleAutoGold()
             end
         end
     elseif event == "MAIL_FAILED" then

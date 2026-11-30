@@ -76,6 +76,16 @@ with all other letters unchanged. It stops on a failure, a timeout, an
 unexpected change such as an inbox refill, or exit from the receiving view.
 It does not read bodies to infer eligibility.
 
+Manual and automatic gold collection use the same receive queue. They use
+`TakeInboxMoney`, not the native open-all action. The queue waits for both the
+targeted inbox change and the exact increase in the player's copper balance.
+It saves the sender and subject from the original header. If the deletion
+option is on, the queue checks the same letter for remaining contents and
+deletion eligibility before it sends a separate delete request. It does not
+delete a letter if WoW has already removed it. If a slot opens and more mail
+is not yet loaded, a manual run waits for the native inbox to refill. The
+wait is bounded. Automatic collection can use later inbox updates.
+
 The Process rules button, the run command, and the automatic open handler
 start the same queue. It selects items through the intent engine, uses the
 native composer and Send button, and leaves confirmations to the player.
@@ -94,9 +104,10 @@ the send and lets the queue continue without another click. An acknowledgment
 after a timeout or close can update the log, but cannot start another batch.
 
 The window and send queue share a mailbox visit. Enabling the window prevents
-the next automatic collection request, not one already sent to WoW. If the
-standard window uses both automatic options, collection waits during the rule
-send queue. The rule bypass key affects automatic starts only.
+the next automatic request to collect items and gold, not one already sent to
+WoW. This does not affect gold-only collection. Gold-only collection waits for
+the outgoing rule queue, if one starts. The rule bypass key affects automatic
+starts only.
 
 ## Testing strategy
 
@@ -129,6 +140,14 @@ letters and verify that unchecked letters remain. Toggle unread protection
 and check which empty letters the delete confirmation counts before
 confirming. On Forever, verify that the native controller Open All shortcut
 is inactive in Wild Mail and returns in the standard window.
+
+Use disposable letters for gold collection. Include one with gold and an
+item and one with gold and letter text. Select **Collect gold** in each
+mailbox view. Check that the item stays in place and that the log shows each
+sender, subject, and amount. To check cleanup, enable **Delete mail after
+collecting gold** and repeat with new disposable letters. Check that only
+the letter with no remaining contents is deleted. Repeat with **Collect
+only gold on open** to check automatic collection.
 
 Use two Mail rules for different low-value test stacks and approved test
 recipients. Check that opening the mailbox shows the plan on the left without

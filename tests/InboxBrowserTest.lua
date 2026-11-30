@@ -6,14 +6,15 @@ end
 
 local function NewMailbox(saved, forever)
     local frames, timers, chat, reads, takes, nativeReply = {}, {}, {}, {}, {}, {}
-    local state = { bulkCalls = 0, pending = false, itemLoads = {}, itemClasses = {}, bags = {}, attached = {}, sent = {} }
+    local state = { bulkCalls = 0, pending = false, itemLoads = {}, itemClasses = {}, bags = {}, attached = {}, sent = {},
+        money = 1000 }
     local requests = {}
     local env = setmetatable({
         WildDB = saved, SlashCmdList = {}, tremove = table.remove,
         StaticPopupDialogs = {}, INBOXITEMS_TO_DISPLAY = 7,
         strtrim = function(value) return value:match("^%s*(.-)%s*$") end,
         print = function(line) chat[#chat + 1] = line end,
-        IsShiftKeyDown = function() return false end,
+        IsShiftKeyDown = function() return state.shift end,
         InCombatLockdown = function() return state.combat end,
         GetCursorInfo = function() return state.cursor end,
         GetBuildInfo = function() return "", "", "", forever and 16001 or 120105 end,
@@ -53,6 +54,7 @@ local function NewMailbox(saved, forever)
         },
         ItemLocation = { CreateFromBagAndSlot = function(_, bag, slot) return { bag = bag, slot = slot } end },
         AutoLootMailItem = function() state.bulkCalls = state.bulkCalls + 1 end,
+        GetMoney = function() return state.money end,
         GetMoneyString = function(copper) return copper .. " copper" end,
         PlaySound = function() end,
         SOUNDKIT = { IG_MAINMENU_OPTION_CHECKBOX_ON = 1, IG_MAINMENU_OPTION_CHECKBOX_OFF = 2 },
@@ -403,12 +405,14 @@ local function NewMailbox(saved, forever)
             if frame.events[event] then frame.scripts.OnEvent(frame, event, ...) end
         end
     end
-    local function Acknowledge(autoRemove, keepPending)
+    local function Acknowledge(autoRemove, keepPending, deferMoney)
         local request = assert(requests[#requests])
         local message = request.message
+        local credit
         if request.action == "item" then
             message.slots[request.slot] = nil
         elseif request.action == "money" then
+            credit = message.money
             message.money = 0
         end
         if autoRemove or request.action == "return" or request.action == "delete" then
@@ -417,6 +421,10 @@ local function NewMailbox(saved, forever)
         end
         state.pending = not not keepPending
         Fire("MAIL_INBOX_UPDATE")
+        if credit and not deferMoney then
+            state.money = state.money + credit
+            Fire("PLAYER_MONEY")
+        end
     end
     local function Open(eventFirst)
         if eventFirst then Fire("MAIL_SHOW") end
@@ -1205,6 +1213,173 @@ do
     assert(mail.findIcon(100), "The saved setting opens the grid")
     Equal(mail.state.bulkCalls, 1)
     Equal(mail.wild.GetSetting("mail.autoOpen"), true)
+end
+
+for _, forever in ipairs({ false, true }) do
+    local mail = NewMailbox({ mail = { showInboxBrowser = forever } }, forever)
+    mail.state.inbox[3].money = 190
+    mail.state.inbox[5] = { sender = "Auction House", subject = "Auction sold", money = 20300, slots = {} }
+    mail.state.inbox[6] = { sender = "Support", subject = "Restored mail", money = 90, slots = {}, isGM = true }
+    mail.open(true)
+    mail.advance()
+    Equal(#mail.requests, 0)
+
+    assert(mail.button("Collect gold"), "The receive view has a gold button when automatic collection is off"):Click()
+    Equal(mail.requests[1].action, "money")
+    Equal(mail.requests[1].index, 5)
+    mail.ack(true, false, true)
+    mail.advance()
+    Equal(#mail.requests, 1)
+    Equal(#mail.wild.GetLogEntries(), 0)
+
+    mail.state.money = 21300
+    mail.fire("PLAYER_MONEY")
+    mail.advance()
+    Equal(mail.requests[2].action, "money")
+    Equal(mail.requests[2].index, 1)
+    mail.ack()
+    mail.advance()
+    Equal(#mail.requests, 2)
+    Equal(#mail.reads, 0)
+    assert(mail.state.inbox[1].slots[1], "Gold collection leaves attachments in place")
+    Equal(mail.state.inbox[3].money, 190)
+    Equal(mail.state.inbox[5].money, 90)
+
+    local results = mail.wild.GetLogEntries("collect_gold")
+    Equal(#results, 2)
+    Equal(results[1].status, "confirmed")
+    Equal(results[1].sender, "Auction House")
+    Equal(results[1].subject, "Auction sold")
+    Equal(results[1].copper, 20300)
+    Equal(results[2].sender, "Beekeeper")
+    Equal(results[2].subject, "Supplies")
+    Equal(results[2].copper, 70)
+    mail.command("log show Auction sold")
+    assert(mail.chat[#mail.chat]:find("20300 copper from Auction House: Auction sold", 1, true))
+end
+
+do
+    local mail = NewMailbox({ mail = { autoOpen = true, showInboxBrowser = true } })
+    mail.command("mail gold on")
+    mail.state.shift = true
+    mail.open()
+    mail.advance()
+    Equal(#mail.requests, 0)
+    mail.close()
+
+    mail.state.shift = false
+    mail.open(true)
+    mail.advance()
+    mail.runBulkTimer()
+    Equal(mail.requests[1].action, "money")
+    Equal(mail.state.bulkCalls, 0)
+    mail.close()
+    mail.ack()
+    mail.advance()
+    Equal(#mail.requests, 1)
+    Equal(#mail.wild.GetLogEntries("confirmed"), 0)
+end
+
+do
+    local mail = NewMailbox({
+        mail = { autoCollectGold = true, deleteAfterGold = true, autoSend = true },
+        intents = { MailRule("Alt-Realm", 100) },
+    })
+    mail.state.bags[1] = BagItem(100, "Wax", 3)
+    mail.state.inbox[4].money = 120
+    mail.open()
+    mail.advance()
+    mail.advance()
+    Equal(#mail.state.sent, 1)
+    Equal(#mail.requests, 0)
+
+    mail.fire("MAIL_SEND_SUCCESS")
+    mail.fire("BAG_UPDATE_DELAYED")
+    mail.advance()
+    Equal(mail.requests[1].index, 4)
+    mail.command("mail gold off")
+    mail.ack()
+    mail.advance()
+    Equal(#mail.requests, 1)
+    Equal(mail.wild.GetLogEntries("collect_gold")[1].copper, 120)
+    Equal(mail.state.inbox[1].money, 70)
+end
+
+do
+    local mail = NewMailbox({ mail = { keepUnread = true } })
+    mail.state.inbox[2].money = 200
+    mail.state.inbox[5] = { sender = "Auction House", subject = "Sale with note", money = 9100, slots = {}, wasRead = true }
+    mail.state.inbox[6] = { sender = "Trader", subject = "Returnable", money = 100, slots = {}, wasRead = true,
+        returnable = true }
+    mail.command("mail deletegoldmail on")
+    mail.open()
+    mail.command("mail collectgold")
+    Equal(mail.requests[1].index, 6)
+    mail.ack()
+    mail.advance()
+    Equal(mail.requests[2].action, "money")
+    Equal(mail.requests[2].index, 5)
+    mail.ack()
+    mail.advance()
+    Equal(mail.requests[3].action, "delete")
+    Equal(mail.requests[3].message.subject, "Sale with note")
+    Equal(#mail.wild.GetLogEntries("collect_gold"), 2)
+    mail.ack()
+    mail.advance()
+    Equal(mail.requests[4].index, 2)
+    mail.ack()
+    mail.advance()
+    Equal(mail.requests[5].index, 1)
+    mail.ack()
+    mail.advance()
+    Equal(#mail.requests, 5)
+    Equal(mail.state.inbox[2].subject, "Private note")
+    Equal(mail.state.inbox[4].subject, "100% complete")
+    Equal(mail.state.inbox[5].subject, "Returnable")
+end
+
+do
+    local mail = NewMailbox({ mail = { deleteAfterGold = true } })
+    mail.state.inbox[1].money = 0
+    mail.state.inbox[4].money = 110
+    mail.state.total = 6
+    mail.open()
+    mail.command("mail collectgold")
+    mail.ack(true)
+    mail.state.inbox[4] = { sender = "Courier", subject = "Newly loaded", money = 320, slots = {} }
+    mail.fire("MAIL_INBOX_UPDATE")
+    mail.advance()
+    Equal(mail.requests[2].action, "money")
+    Equal(mail.requests[2].message.subject, "Newly loaded")
+    Equal(mail.wild.GetLogEntries("collect_gold")[1].copper, 110)
+    mail.ack(true)
+    mail.advance()
+    Equal(#mail.requests, 2)
+    mail.state.inbox[4] = { sender = "Courier", subject = "Delayed refill", money = 750, slots = {} }
+    mail.fire("MAIL_INBOX_UPDATE")
+    mail.advance()
+    Equal(mail.requests[3].message.subject, "Delayed refill")
+    mail.ack(true)
+    mail.advance()
+    Equal(#mail.requests, 3)
+    Equal(#mail.wild.GetLogEntries("collect_gold"), 3)
+end
+
+do
+    local mail = NewMailbox({ mail = { autoCollectGold = true, deleteAfterGold = true } })
+    mail.state.inbox[5] = { sender = "Auction House", subject = "Sale with note", money = 9100, slots = {} }
+    mail.open()
+    mail.advance()
+    mail.state.money = 10100
+    mail.fire("PLAYER_MONEY")
+    mail.advance()
+    Equal(#mail.requests, 1)
+    Equal(#mail.wild.GetLogEntries(), 0)
+    mail.expire()
+    assert(mail.wild.GetLogEntries()[1].kind == "warning", "An unconfirmed pickup is a warning, not a receipt")
+    mail.ack()
+    mail.advance()
+    Equal(#mail.requests, 1, "A late inbox update must not restart a stopped gold collection")
 end
 
 for _, forever in ipairs({ false, true }) do

@@ -11,8 +11,9 @@ local ICON_BACKDROP = { edgeFile = "Interface\\Buttons\\WHITE8X8", edgeSize = IC
 local UNKNOWN_ITEM_ICON = "Interface\\Icons\\INV_Misc_QuestionMark"
 local RULE_INSTRUCTIONS = "Send the outgoing plan, one mail at a time."
 local Lower = strlower or string.lower
+local EscapeText = Wild.EscapeChatText
 
-local visit, panel, mailboxHooked, visibilityOverride, nativeLayout
+local visit, panel, mailboxHooked, visibilityOverride, nativeLayout, nativeGoldButton
 local messages, loadedCount, totalCount = {}, 0, 0
 local commandMessage, query
 local waitingItems, requestedItems = {}, {}
@@ -44,10 +45,6 @@ local function MatchesMessage(message)
         if MatchesItem(item) then return true end
     end
     return false
-end
-
-local function EscapeText(text)
-    return (text:gsub("|", "||"))
 end
 
 local function ReadCurrentMessage(index)
@@ -391,9 +388,16 @@ local function UpdateRowChecks()
 end
 
 local function UpdateReceiveControls()
+    if nativeGoldButton then
+        nativeGoldButton:SetShown(not nativeLayout and not OpenMailFrame:IsShown()
+            and not (GameLimitedMode_IsActive and GameLimitedMode_IsActive()))
+        nativeGoldButton:SetEnabled(not Inbox.IsBusy())
+    end
     if not panel then return end
     local visible = IsReceivePage()
     panel.receiveActions:SetShown(not not visible)
+    panel.goldButton:SetShown(not not visible)
+    panel.goldButton:SetEnabled(not Inbox.IsBusy())
     UpdateRowChecks()
     if not visible then return end
 
@@ -407,6 +411,8 @@ local function UpdateReceiveControls()
     local scope = count > 0 and ("%d selected"):format(count) or ("All loaded mail (%d)"):format(loadedCount)
     panel.receiveStatus:SetText(panel.bulkStatus and scope .. " - " .. panel.bulkStatus or scope)
 end
+
+Wild.UpdateInboxGoldControls = UpdateReceiveControls
 
 local function RefreshInbox()
     local current, total = Inbox.ReadLoaded()
@@ -501,6 +507,17 @@ function Wild.RunInboxBulk(action, scope)
     return true
 end
 
+--- Collect only gold from all loaded letters, independently of the current selection.
+function Wild.CollectInboxGold()
+    if not IsReceivePage() and (nativeLayout or not IsMailboxOpen() or not InboxFrame:IsVisible()
+        or OpenMailFrame:IsShown()) then
+        return Warn("Open the inbox and close any open letter to collect gold.")
+    end
+    local started, warning = Inbox.StartGold()
+    if warning then return Warn(warning) end
+    return started
+end
+
 RequestAttachment = function(message, slot)
     if not IsBrowserVisible() then return Warn("Open the Items tab in Wild Mail.") end
     if Inbox.IsBusy() or Wild.IsMailSendBusy() then return Warn("Wait for the current batch before taking an attachment.") end
@@ -576,6 +593,21 @@ local function CreateSendActions()
     panel.sendActions:SetScript("OnHide", function()
         panel.ruleStatus:SetText(RULE_INSTRUCTIONS)
     end)
+end
+
+local function CreateGoldButton(parent)
+    local button = CreateButton(parent, 92, "Collect gold", Wild.CollectInboxGold)
+    button:SetScript("OnEnter", function(self)
+        GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
+        GameTooltip:AddLine("Collect only gold from all loaded mail. Skips C.O.D. and GM mail.", 1, 1, 1, true)
+        if Wild.GetSetting("mail.deleteAfterGold") == true then
+            GameTooltip:AddLine("Deletes letters emptied by gold collection, including their text.", 1, 1, 1, true)
+        end
+        GameTooltip:Show()
+    end)
+    button:SetScript("OnLeave", HideOwnedTooltip)
+    button:SetScript("OnHide", HideOwnedTooltip)
+    return button
 end
 
 local function CreateBulkActions()
@@ -773,6 +805,8 @@ local function CreatePanel()
         tab:SetPoint("TOPLEFT", 12 + (index - 1) * 76, -32)
         panel.tabs[page] = tab
     end
+    panel.goldButton = CreateGoldButton(panel.content)
+    panel.goldButton:SetPoint("TOPRIGHT", -24, -32)
     panel.native = CreateFrame("Frame", nil, panel.content)
     panel.native:SetSize(nativeWidth, nativeHeight)
     panel.native:SetPoint("TOP", panel.content, "TOP", 0, -PAGE_TOP)
@@ -819,7 +853,8 @@ local function RestorePage(frame, layout)
 end
 
 local function UpdateLetterPage()
-    if not nativeLayout then return end
+    if OpenMailFrame:IsShown() then Inbox.Cancel("Opened a letter. Stopped the bulk mail action.") end
+    if not nativeLayout then return UpdateReceiveControls() end
     local isReading = panel.page == "List" and OpenMailFrame:IsShown()
     local showInbox = panel.page == "List" and not isReading
     InboxFrame:SetShown(showInbox)
@@ -827,7 +862,6 @@ local function UpdateLetterPage()
     OpenMailFrame:SetAlpha(isReading and nativeLayout.letter.alpha or 0)
     OpenMailFrame:SetFrameStrata(isReading and panel:GetFrameStrata() or "BACKGROUND")
     OpenMailFrame:EnableMouse(isReading and nativeLayout.letter.mouse)
-    if OpenMailFrame:IsShown() then Inbox.Cancel("Opened a letter. Stopped the bulk mail action.") end
     UpdateReceiveControls()
 end
 
@@ -933,6 +967,7 @@ local function UpdateVisibility()
     elseif nativeLayout then
         RestoreMailbox()
     end
+    UpdateReceiveControls()
 end
 
 local function OnNativeTabChanged()
@@ -948,6 +983,8 @@ local function AttachToMailbox()
     if mailboxHooked or not MailFrame or not InboxFrame or not OpenMailFrame or not SendMailFrame
         or not MailFrameTab1 or not MailFrameTab2 or not MailFrameTab_OnClick then return end
     mailboxHooked = true
+    nativeGoldButton = CreateGoldButton(InboxFrame)
+    nativeGoldButton:SetPoint("BOTTOMRIGHT", MailFrame, "BOTTOMRIGHT", -6, -28)
     MailFrame:HookScript("OnHide", UpdateVisibility)
     OpenMailFrame:HookScript("OnShow", UpdateLetterPage)
     OpenMailFrame:HookScript("OnHide", UpdateLetterPage)

@@ -221,6 +221,8 @@ local defaults = {
     },
     mail = {
         autoOpen = false,
+        autoCollectGold = false,
+        deleteAfterGold = false,
         autoSend = false,
         showInboxBrowser = false,
         inboxSort = "inbox",
@@ -653,6 +655,10 @@ Wild.defaults = defaults
 
 local ITEM_ICON_FALLBACK = "Interface\\Icons\\INV_Misc_QuestionMark"
 
+function Wild.EscapeChatText(text)
+    return (text:gsub("|", "||"))
+end
+
 function Wild.Print(message)
     local formatted = message:gsub("(|Hitem:(%d+)[^|]*|h.-|h)", function(link, itemID)
         local icon = C_Item.GetItemIconByID(tonumber(itemID)) or ITEM_ICON_FALLBACK
@@ -819,6 +825,8 @@ local FEATURES = {
     auctionhouse     = { key = "auctionHouse.enabled" },
     craftingorders   = { key = "craftingOrders.enabled" },
     mail             = { key = "mail.autoOpen" },
+    mailgold         = { key = "mail.autoCollectGold" },
+    maildeletegold   = { key = "mail.deleteAfterGold" },
     mailautosend     = { key = "mail.autoSend" },
     inbox            = { key = "mail.showInboxBrowser", onToggle = function() Wild.UpdateInboxBrowser() end },
     inboxkeepunread  = { key = "mail.keepUnread" },

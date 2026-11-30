@@ -19,6 +19,7 @@ handling each letter separately and choose when outgoing rules run.
 
 - The current character's inbox and the standard WoW composer.
 - Bulk actions on all loaded letters or on a player-selected group.
+- Manual and automatic gold-only collection, with optional cleanup.
 - A read-only outgoing plan and manual and automatic runs of existing Mail
   rules. Rule editing stays in **Intent Rules**.
 
@@ -61,8 +62,9 @@ during a visit MUST restore the standard window without closing the mailbox or
 clearing the draft. The setting defaults to off. Explicit show and hide
 commands override the setting for the current visit only.
 
-Using Wild Mail MUST stop automatic collection of incoming mail for the rest
-of the visit without changing the saved collection or sending settings.
+Using Wild Mail MUST stop automatic collection of both items and gold for the
+rest of the visit. The separate gold-only option MUST work in both mailbox
+views. Neither behavior changes the saved collection or sending settings.
 
 ### FR4 - Resize the mailbox {#fr4}
 
@@ -171,6 +173,27 @@ Scenario: Return only checked letters from different inbox pages
   Then Wild requests a return for each checked letter, one at a time
   And no unchecked letter is returned
 ```
+
+### FR8 - Collect only gold from loaded mail {#fr8}
+
+**Collect gold** MUST be available on the standard Inbox and on **List**
+and **Items** in Wild Mail. It MUST act on all loaded letters regardless of
+selection or search. **Collect only gold on open** MUST default to off.
+When enabled, it MUST take precedence over automatic collection of items
+and gold. The rule bypass key MUST skip automatic collection without
+blocking the manual action.
+
+Gold-only collection MUST skip C.O.D. and GM mail. It MUST NOT take items or
+read letter bodies. It MUST confirm each pickup before requesting another.
+The action log MUST store the sender, subject, and amount of each confirmed
+pickup, even when debug mode is off.
+
+**Delete mail after collecting gold** MUST default to off and apply to both
+gold-only actions. Wild MAY delete only the confirmed letter if no money or
+items remain, WoW allows deletion, and the unread-mail setting permits it.
+Wild MUST NOT delete unrelated letters. This option MUST disclose that it
+also deletes letter text. It does not control when WoW removes a letter on
+its own.
 
 ## Acceptance criteria
 
