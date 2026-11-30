@@ -2088,6 +2088,43 @@ local tests = {
         Equal(subtypes:GetText(), "Subtype 9:0")
         Same(Wild.db, saved)
     end },
+    { "intent editor leaves space between consecutive dropdowns", function()
+        local Wild, state, env, _, _, Load = NewEnvironment()
+        Load("Conditions.lua")
+        Load("Settings.lua")
+        local panel = Wild.CreateSettingsCanvas("Intent Rules", "Native")
+        local actor = assert(env.WildIntentAddActorDDNative)
+        local action = assert(env.WildIntentActionDDNative)
+        local source = assert(env.WildIntentTransferSourceDDNative)
+        local target = assert(env.WildIntentSourceDDNative)
+        for _, dropdown in ipairs({ actor, action, source, target }) do
+            dropdown:SetHeight(25) -- WowStyle1DropdownTemplate height
+        end
+
+        local anchorOffsets = { TOP = 0, TOPLEFT = 0, LEFT = 0.5, BOTTOMLEFT = 1 }
+        local function VerticalBounds(frame)
+            local height = frame.kind == "FontString" and frame:GetStringHeight() or frame:GetHeight()
+            if frame == actor then return height, 0 end
+            local point, relativeTo, relativePoint, _, y = frame:GetPoint()
+            local relativeTop, relativeBottom = VerticalBounds(relativeTo)
+            local top = relativeTop - anchorOffsets[relativePoint] * (relativeTop - relativeBottom)
+                + y + anchorOffsets[point] * height
+            return top, top - height
+        end
+
+        local function AssertGap(upper, lower, rows)
+            local _, bottom = VerticalBounds(upper)
+            local gap = bottom - VerticalBounds(lower)
+            assert(gap >= 4, rows .. ": expected at least 4 units of space, got " .. gap)
+        end
+
+        assert(FindChild(state, panel, function(frame) return frame.text == "Add Intent" end)):Click()
+        assert(FindMenuEntry(action:GenerateMenu(), "hold")):Pick()
+        AssertGap(action, target, "Action to Target")
+        assert(FindMenuEntry(action:GenerateMenu(), "transfer")):Pick()
+        AssertGap(action, source, "Action to From")
+        AssertGap(source, target, "From to To")
+    end },
     { "transfer menus rebuild exclusions from the current draft without changing saved rules", function()
         local Wild, state, env, _, _, Load = NewEnvironment()
         Load("Conditions.lua")

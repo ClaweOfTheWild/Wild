@@ -2976,14 +2976,18 @@ local function CreateIntentRulesTab(namespace)
         if UpdateSaveBtnAnchor then UpdateSaveBtnAnchor() end
     end
 
-    -- Table layout constants
-    local COL_LEFT = 8     -- label left padding
-    local COL_INPUT = 80   -- input/dropdown X offset from editor left
-    local ROW_SPACING = -6 -- vertical spacing between rows
+    local INPUT_OFFSET = 72
+    local ROW_SPACING = -6
+
+    local function PositionEditorRow(label, input, previous, xOffset)
+        input:ClearAllPoints()
+        input:SetPoint("TOPLEFT", previous, "BOTTOMLEFT", xOffset, ROW_SPACING)
+        label:ClearAllPoints()
+        label:SetPoint("LEFT", input, "LEFT", -INPUT_OFFSET, 0)
+    end
 
     -- Action dropdown
     local actionLabel = editor:CreateFontString(nil, "ARTWORK", "GameFontHighlightSmall")
-    actionLabel:SetPoint("TOPLEFT", addActorDD, "BOTTOMLEFT", 16, -8)
     actionLabel:SetText("Action:")
 
     local ACTION_OPTIONS = {
@@ -2997,8 +3001,8 @@ local function CreateIntentRulesTab(namespace)
     }
 
     local actionDD = CreateFrame("DropdownButton", "WildIntentActionDD" .. (namespace or ""), editor, "WowStyle1DropdownTemplate")
-    actionDD:SetPoint("TOPLEFT", editor, "TOPLEFT", COL_INPUT, 0)  -- repositioned dynamically
     actionDD:SetWidth(180)
+    PositionEditorRow(actionLabel, actionDD, addActorDD, INPUT_OFFSET)
 
     -- Source/Destination dropdown (shown for deposit/withdraw/gold)
     local sourceLabel = editor:CreateFontString(nil, "ARTWORK", "GameFontHighlightSmall")
@@ -4323,63 +4327,32 @@ local function CreateIntentRulesTab(namespace)
             sourceDD:OverrideText(targetText)
         end
 
-        -- Table layout: labels at COL_LEFT, inputs at COL_INPUT
-        -- Action row is the first row below the actor section
-        local rowY = 0  -- offset from actionLabel top
-
-        actionLabel:ClearAllPoints()
-        actionLabel:SetPoint("TOPLEFT", addActorDD, "BOTTOMLEFT", 0, -8)
-        actionDD:ClearAllPoints()
-        actionDD:SetPoint("LEFT", editor, "LEFT", COL_INPUT, 0)
-        actionDD:SetPoint("TOP", actionLabel, "TOP", 0, 2)
-
-        local lastRowAnchor = actionLabel
-
+        local lastRowAnchor = actionDD
         if isTransfer then
-            -- From (source) row
-            transferSourceLabel:ClearAllPoints()
-            transferSourceLabel:SetPoint("TOPLEFT", lastRowAnchor, "BOTTOMLEFT", 0, ROW_SPACING)
-            transferSourceDD:ClearAllPoints()
-            transferSourceDD:SetPoint("LEFT", editor, "LEFT", COL_INPUT, 0)
-            transferSourceDD:SetPoint("TOP", transferSourceLabel, "TOP", 0, 2)
-            lastRowAnchor = transferSourceLabel
-
-            -- To (target) row
-            transferTargetLabel:ClearAllPoints()
-            transferTargetLabel:SetPoint("TOPLEFT", lastRowAnchor, "BOTTOMLEFT", 0, ROW_SPACING)
-            sourceDD:ClearAllPoints()
-            sourceDD:SetPoint("LEFT", editor, "LEFT", COL_INPUT, 0)
-            sourceDD:SetPoint("TOP", transferTargetLabel, "TOP", 0, 2)
-            lastRowAnchor = transferTargetLabel
+            PositionEditorRow(transferSourceLabel, transferSourceDD, actionDD, 0)
+            PositionEditorRow(transferTargetLabel, sourceDD, transferSourceDD, 0)
+            lastRowAnchor = sourceDD
         elseif needsTarget then
-            sourceLabel:ClearAllPoints()
-            sourceLabel:SetPoint("TOPLEFT", lastRowAnchor, "BOTTOMLEFT", 0, ROW_SPACING)
-            sourceDD:ClearAllPoints()
-            sourceDD:SetPoint("LEFT", editor, "LEFT", COL_INPUT, 0)
-            sourceDD:SetPoint("TOP", sourceLabel, "TOP", 0, 2)
-            lastRowAnchor = sourceLabel
+            PositionEditorRow(sourceLabel, sourceDD, actionDD, 0)
+            lastRowAnchor = sourceDD
         elseif isMail then
-            recipientLabel:ClearAllPoints()
-            recipientLabel:SetPoint("TOPLEFT", lastRowAnchor, "BOTTOMLEFT", 0, ROW_SPACING)
-            recipientInput:ClearAllPoints()
-            recipientInput:SetPoint("LEFT", editor, "LEFT", COL_INPUT, 0)
-            recipientInput:SetPoint("TOP", recipientLabel, "TOP", 0, 0)
-            lastRowAnchor = recipientLabel
+            PositionEditorRow(recipientLabel, recipientInput, actionDD, 0)
+            lastRowAnchor = recipientInput
         end
 
         if action == "sell" then
             destroyUnsellableCB:ClearAllPoints()
-            destroyUnsellableCB:SetPoint("TOPLEFT", lastRowAnchor, "BOTTOMLEFT", COL_INPUT - COL_LEFT, ROW_SPACING - 2)
+            destroyUnsellableCB:SetPoint("TOPLEFT", lastRowAnchor, "BOTTOMLEFT", 0, ROW_SPACING - 2)
             lastRowAnchor = destroyUnsellableCB
         end
 
         if needsCond then
             if isHold then
                 holdLabel:ClearAllPoints()
-                holdLabel:SetPoint("TOPLEFT", lastRowAnchor, "BOTTOMLEFT", 0, -12)
+                holdLabel:SetPoint("TOPLEFT", lastRowAnchor, "BOTTOMLEFT", -INPUT_OFFSET, -12)
             else
                 condLabel:ClearAllPoints()
-                condLabel:SetPoint("TOPLEFT", lastRowAnchor, "BOTTOMLEFT", 0, -12)
+                condLabel:SetPoint("TOPLEFT", lastRowAnchor, "BOTTOMLEFT", -INPUT_OFFSET, -12)
             end
         end
 
