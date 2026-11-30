@@ -4,6 +4,10 @@
 
 Wild is a World of Warcraft Retail and Forever quality-of-life addon written in Lua. It automates repairs, banking, looting, vendor sales, mail, inventory destruction, quest accept/hand-in, gossip, and Retail group applications.
 
+## Git Workflow
+
+After you implement and verify a code change, always commit it and push it directly to `origin/main`. Do not include unrelated changes in the commit. If the push fails, report the reason. Do not force-push.
+
 ## Language & Runtime
 
 - **Lua 5.1** targeting the WoW client API (no standard `io`, `os`, `require`).
