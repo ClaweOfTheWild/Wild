@@ -151,6 +151,7 @@ local function NewEnvironment()
     setfenv(assert(loadfile("Core.lua")), env)("Wild", Wild)
     setfenv(assert(loadfile("Log.lua")), env)("Wild", Wild)
     setfenv(assert(loadfile("Conditions.lua")), env)("Wild", Wild)
+    setfenv(assert(loadfile("Restock.lua")), env)("Wild", Wild)
     setfenv(assert(loadfile("Vendor.lua")), env)("Wild", Wild)
     setfenv(assert(loadfile("SlashCommands.lua")), env)("Wild", Wild)
 

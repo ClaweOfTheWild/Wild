@@ -530,6 +530,35 @@ offers are not required. Neither function selects anything in the game.
 The [Wild specifications](docs/index.md) define the required behavior and user
 outcomes, including self-explanatory configuration and slash-command coverage.
 
+## Restock from vendors
+
+In **Settings > AddOns > Wild > Intent Rules**, select **Add Intent**, then
+select **Restock**. Enter the **Item ID** and **Bag target**. Saving an enabled
+rule lets Wild spend gold when you open a vendor that sells the item. For
+example, with 8 in your bags and a target of 20, Wild buys up to 12.
+
+Run `/wild restock add 117 20` to set the same target for item ID 117 from
+chat. Run `/wild restock list` to see the rule numbers for updates, or
+`/wild help` to see all Restock commands.
+
+- Set a whole bag target from 1 to 99999. Wild counts all physical player
+  bags, including the reagent bag, but not the bank. If two enabled rules
+  match your character and specify the same item, Wild uses the higher target.
+- Wild restocks after automatic vendor sales settle. Enabled Restock intents
+  keep their item IDs out of automatic vendor sales on matching characters.
+  Hold the intent rule bypass key while you open the vendor to skip both.
+- Wild buys only gold-only offers that do not need confirmation. It buys
+  complete packs within the shortfall, available stock, and your gold.
+  It does not round up, buy from the Buyback tab, or accept a confirmation.
+  An unconfirmed purchase stops restock for that visit.
+
+Lua: `Wild.SetRestockIntent(nil, { itemID = 117, count = 20 })` adds an
+enabled intent. Pass an existing Restock intent number instead of `nil` to
+replace its configuration. The rule accepts `enabled` and `actors` (a list
+of `{ value = actorName, exclude = true }` entries; omit `exclude` to include).
+The function returns `true` on success or warns and returns `false` for invalid
+input.
+
 ## Intent actions and logs
 
 The **Intent rule bypass key** is **Shift** by default. Hold the configured key
@@ -538,8 +567,9 @@ intent rules for that visit. In **Settings > AddOns > Wild**, select **Ctrl**
 or **Alt** to change the key. Select **None** to turn off the shortcut.
 
 At the mailbox, the shortcut also skips automatic collection of incoming
-items and gold for that visit. It does not affect automatic repairs, Warband
-auto-deposits, or loot triggers.
+items and gold for that visit. At a vendor, it skips automatic sales and
+restocking. It does not affect automatic repairs, Warband auto-deposits,
+or loot triggers.
 Use `/wild bank run` or `/wild mail run` to start rules manually while the bank
 or mailbox is open.
 
@@ -566,6 +596,7 @@ successful results from the summary.
 | Action | Required confirmation |
 | --- | --- |
 | Vendor sale | The requested variant's total decreases across all physical player bags, with an empty cursor |
+| Vendor restock | The item ID's bag count increases and the player pays for the same number of packs |
 | Bank deposit or withdrawal | The source decreases and the destination increases by matching quantities |
 | Bank transfer | Both withdrawal and deposit are confirmed; withdrawn items left in bags are reported as withdrawals, not transfers |
 | Gold synchronization | Player and bank balances show matching changes |
@@ -643,16 +674,17 @@ lua tests\SpeedIndicatorTest.lua
 ```
 
 The fixtures cover intent confirmations, partial failures, late events, summary
-totals, history retention, and unchanged vendor intervals. They also cover
-container discovery and event sequencing, plus the Soiree API shapes and manual
-fallback. Mail fixtures cover native send-field preparation and full Forever
+totals, history retention, and unchanged vendor intervals. Restock fixtures
+cover pack quantities, limited stock and gold, and unconfirmed purchases.
+Other fixtures cover container discovery and event sequencing, plus the Soiree
+API shapes and manual fallback. Mail fixtures cover native send-field preparation and full Forever
 recipient names. Inventory fixtures cover confirmed sends, incomplete inbox
 data, and storage refreshes. Mailbox fixtures cover the native open sequence,
 tab selection, single-stack pickup, gold collection and logging, and scoped
 bulk actions with confirmations.
 WoW APIs are simulated because they are unavailable outside the client.
-A live Retail and Forever check must confirm merchant refusals, full banks,
-mail acknowledgments, deletion prompts, and displayed results. The local
+A live Retail and Forever check must confirm merchant pack purchases and refusals,
+full banks, mail acknowledgments, deletion prompts, and displayed results. The local
 fixtures do not establish live server behavior or complete Soiree reward data.
 Volume fixtures cover opening without adjustments, interaction resets, held
 controls, cancellation, and shared timeout settings. A live client check must

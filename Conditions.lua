@@ -1017,9 +1017,43 @@ end
 local ACTIONS_REQUIRING_TARGET = { deposit = true, withdraw = true, transfer = true, hold = true }
 local ACTIONS_REQUIRING_CONDITIONS = { sell = true, destroy = true, deposit = true, withdraw = true, transfer = true, mail = true }
 
+local function IsPositiveWholeNumber(value, maximum)
+    return type(value) == "number" and value >= 1 and value <= maximum and value % 1 == 0
+end
+
+local function ValidateRestockActors(actors)
+    if actors == nil then return true end
+    local listWarning = "Restock actors must be a list of actor entries."
+    if type(actors) ~= "table" then return false, listWarning end
+    local length, seen = #actors, 0
+    for index, actor in pairs(actors) do
+        if not IsPositiveWholeNumber(index, length) then return false, listWarning end
+        if type(actor) ~= "table" or type(actor.value) ~= "string" or not actor.value:find("%S")
+            or (actor.exclude ~= nil and type(actor.exclude) ~= "boolean") then
+            return false, "Each Restock actor needs a name and an optional true or false exclusion."
+        end
+        seen = seen + 1
+    end
+    if seen ~= length then return false, listWarning end
+    return true
+end
+
 local function ValidateIntent(intent)
     if not intent then return false, "nil intent" end
     if not intent.action or intent.action == "" then return false, "missing action" end
+
+    if intent.action == "restock" then
+        if not IsPositiveWholeNumber(intent.itemID, 2147483647) then
+            return false, "Enter a whole item ID from 1 to 2147483647."
+        end
+        if not IsPositiveWholeNumber(intent.count, 99999) then
+            return false, "Enter a whole bag target from 1 to 99999."
+        end
+        if intent.enabled ~= nil and type(intent.enabled) ~= "boolean" then
+            return false, "Restock enabled must be true or false."
+        end
+        return ValidateRestockActors(intent.actors)
+    end
 
     local groups = intent.groups or {}
 
@@ -1084,6 +1118,35 @@ local function ValidateIntent(intent)
         return false, "missing source"
     end
 
+    return true
+end
+
+function Wild.SetRestockIntent(index, rule, source)
+    local intents = Wild.db and Wild.db.intents
+    local warning
+    if not intents then
+        warning = "Intent settings have not loaded yet."
+    elseif index ~= nil and (not IsPositiveWholeNumber(index, #intents) or not intents[index]
+        or intents[index].action ~= "restock") then
+        warning = "Use an existing Restock intent number."
+    elseif type(rule) ~= "table" then
+        warning = "Provide a Restock intent with an item ID and a bag target."
+    end
+    if warning then Wild.Warn("Vendor", warning); return false end
+
+    local saved = {
+        action = "restock", itemID = tonumber(rule.itemID), count = tonumber(rule.count),
+        enabled = rule.enabled, actors = rule.actors,
+    }
+    local valid, reason = ValidateIntent(saved)
+    if not valid then Wild.Warn("Vendor", reason); return false end
+    saved.enabled = saved.enabled ~= false
+    saved.actors = {}
+    for position, actor in ipairs(rule.actors or {}) do
+        saved.actors[position] = { value = actor.value, exclude = actor.exclude or nil }
+    end
+    intents[index or (#intents + 1)] = saved
+    Wild.NotifySettingsChanged("intents", source)
     return true
 end
 
@@ -1171,6 +1234,7 @@ local ACTION_LABELS = {
     deposit  = "|cffffcc00deposits|r",
     withdraw = "|cff00ff00withdraws|r",
     sell     = "|cffffcc00sells|r",
+    restock  = "|cff00ccffrestocks|r",
     destroy  = "|cffff4444destroys|r",
     mail     = "|cff88aaffmails|r",
     hold     = "|cffffd700holds|r",
@@ -1461,6 +1525,12 @@ local function GetIntentSummary(intent)
         end
     else
         who = FormatWhoClause(charConds)
+    end
+
+    if intent.action == "restock" then
+        local itemID = intent.itemID
+        local name = itemID and (C_Item.GetItemInfo(itemID) or ("Item " .. itemID)) or "an unspecified item"
+        return who .. " " .. ACTION_LABELS.restock .. " " .. name .. " up to " .. tostring(intent.count or 0)
     end
 
     -- Hold: special format (gold + items per group)

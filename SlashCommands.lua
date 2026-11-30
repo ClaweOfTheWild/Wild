@@ -484,6 +484,94 @@ RegisterCommand("repair", {
     end
 end)
 
+RegisterCommand("restock", {
+    { "", "Open Intent Rules to configure Restock." },
+    { "list", "Show Restock intents with their rule numbers and actors." },
+    { "add <itemID> <bagTarget>", "Add an enabled Restock intent. Enter a whole bag target from 1 to 99999." },
+    { "set <rule> <itemID> <bagTarget>", "Change the item and bag target for an existing Restock intent." },
+    { "enable <rule>", "Enable a Restock intent for future vendor visits." },
+    { "disable <rule>", "Disable a Restock intent without deleting it." },
+    { "remove <rule>", "Delete a Restock intent." },
+    { "move <rule> up|down", "Move a Restock intent one place in the intent list." },
+    { "actor <rule> include|exclude <actor>", "Add a character name or actor label to a Restock intent." },
+    { "unactor <rule> <actorNumber>", "Remove an actor by its number in the Restock list." },
+}, function(args, message)
+    if #args == 0 then Wild.OpenSettings("Intent Rules"); return end
+    local intents = Wild.db and Wild.db.intents
+    if not intents then PrintWarn("Intent settings have not loaded yet."); return end
+    local sub = args[1]:lower()
+    if sub == "list" and #args == 1 then
+        local found = false
+        for index, intent in ipairs(intents) do
+            if intent.action == "restock" then
+                found = true
+                Print(("%d. [%s] %s"):format(index, StatusText(intent.enabled ~= false), Wild.GetIntentSummary(intent)))
+                for position, actor in ipairs(intent.actors or {}) do
+                    Print(("  %d. %s %s"):format(position, actor.exclude and "Exclude" or "Include", Wild.EscapeChatText(actor.value)))
+                end
+            end
+        end
+        if not found then Print("No Restock intents saved.") end
+        return
+    elseif sub == "add" and #args == 3 then
+        if Wild.SetRestockIntent(nil, { itemID = args[2], count = args[3] }) then
+            Print("Added Restock intent " .. #intents .. ".")
+        end
+        return
+    end
+
+    local index = tonumber(args[2])
+    local intent = index and intents[index]
+    if not intent or intent.action ~= "restock" then
+        PrintWarn("Use /wild restock list to find a Restock intent number, or /wild help to see the commands.")
+        return
+    end
+    local rule = { itemID = intent.itemID, count = intent.count, enabled = intent.enabled, actors = { unpack(intent.actors or {}) } }
+    if sub == "set" and #args == 4 then
+        rule.itemID, rule.count = args[3], args[4]
+    elseif (sub == "enable" or sub == "disable") and #args == 2 then
+        rule.enabled = sub == "enable"
+    elseif sub == "remove" and #args == 2 then
+        table.remove(intents, index)
+        Wild.NotifySettingsChanged("intents")
+        Print("Removed Restock intent " .. index .. ".")
+        return
+    elseif sub == "move" and #args == 3 and (args[3] == "up" or args[3] == "down") then
+        local neighbor = index + (args[3] == "up" and -1 or 1)
+        if not intents[neighbor] then PrintWarn("The intent is already at that end of the list."); return end
+        intents[index], intents[neighbor] = intents[neighbor], intent
+        Wild.NotifySettingsChanged("intents")
+        Print("Moved Restock intent to " .. neighbor .. ".")
+        return
+    elseif sub == "actor" and #args >= 4 and (args[3] == "include" or args[3] == "exclude") then
+        local value = message:match("^%S+%s+%S+%s+%S+%s+%S+%s+(.+)$")
+        local known = false
+        for _, option in ipairs(Wild.GetAllActorOptions()) do
+            if option.value == value then known = true; break end
+        end
+        if not known then PrintWarn("Enter an actor exactly as it appears in the intent editor."); return end
+        local exclude = args[3] == "exclude"
+        for _, actor in ipairs(rule.actors) do
+            if actor.value == value and (actor.exclude == true) == exclude then
+                PrintWarn("That actor is already on this Restock intent.")
+                return
+            end
+        end
+        rule.actors[#rule.actors + 1] = { value = value, exclude = exclude }
+    elseif sub == "unactor" and #args == 3 then
+        local position = tonumber(args[3])
+        if not position or not rule.actors[position] then
+            PrintWarn("Use /wild restock list to find the actor number.")
+            return
+        end
+        table.remove(rule.actors, position)
+    else
+        PrintWarn("Invalid Restock command. Use /wild help to see the accepted arguments.")
+        return
+    end
+    if Wild.SetRestockIntent(index, rule) then Print("Updated Restock intent " .. index .. ".") end
+end)
+
 RegisterCommand("loot", {
     { "[on|off]", "Show or set Quick Loot." },
     { "modifier shift|ctrl|alt|none", "Set the modifier key that reverses normal Auto-Loot behavior." },

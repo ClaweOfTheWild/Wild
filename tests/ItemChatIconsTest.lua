@@ -151,6 +151,7 @@ local function NewEnvironment(...)
     Load("Core.lua")
     Load("Log.lua")
     Load("Conditions.lua")
+    Load("Restock.lua")
     Wild.BuildCharContext = function() return {} end
     Wild.ValidateIntent = function() return true end
     Wild.IntentMatchesActor = function() return true end

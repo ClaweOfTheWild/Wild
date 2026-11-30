@@ -1,5 +1,5 @@
 -- Run from the repository root with Lua 5.1: lua tests\IntentLoggingTest.lua
--- WoW mail controls are simulated; these tests do not establish live server behavior.
+-- WoW mail and merchant APIs are simulated; these tests do not establish live server behavior.
 local LINK = "|cff1eff00|Hitem:1:0|h[Test Item]|h|r"
 local OTHER_LINK = "|cff1eff00|Hitem:2:0|h[Other Item]|h|r"
 local THIRD_LINK = "|cff1eff00|Hitem:3:0|h[Third Item]|h|r"
@@ -13,6 +13,13 @@ local function Item(count, itemID)
     return {
         itemID = itemID or 1, stackCount = count or 1,
         hyperlink = itemID == 2 and OTHER_LINK or itemID == 3 and THIRD_LINK or LINK,
+    }
+end
+
+local function Offer(itemID, price, stackCount, stock, maxQuantity)
+    return {
+        itemID = itemID, price = price, stackCount = stackCount, numAvailable = stock,
+        maxQuantity = maxQuantity, isPurchasable = true, hasExtendedCost = false,
     }
 end
 
@@ -42,7 +49,7 @@ local function NewEnvironment(...)
         money = 100000, bankMoney = 100000, merchantOpen = true,
         attachments = {}, sent = {}, cursor = nil, inboxCount = 0,
         bankTypes = { [0] = true, [2] = true }, guildBankOpen = true,
-        time = 10, modifiers = {},
+        time = 10, modifiers = {}, offers = {},
     }
     local env = setmetatable({
         print = function(message) state.messages[#state.messages + 1] = message end,
@@ -57,6 +64,8 @@ local function NewEnvironment(...)
         strtrim = function(text) return text:match("^%s*(.-)%s*$") end,
         wipe = function(tbl) for key in pairs(tbl) do tbl[key] = nil end end,
         GetTime = function() return state.time end,
+        UnitName = function() return "Test" end,
+        GetRealmName = function() return "Realm" end,
         IsShiftKeyDown = function() return state.modifiers.SHIFT end,
         IsControlKeyDown = function() return state.modifiers.CTRL end,
         IsAltKeyDown = function() return state.modifiers.ALT end,
@@ -65,7 +74,18 @@ local function NewEnvironment(...)
         InCombatLockdown = function() return state.combat end,
         C_Mail = { IsCommandPending = function() return state.mailPending end },
         GetMoneyString = function(amount) return amount .. " copper" end,
-        MerchantFrame = { IsShown = function() return state.merchantOpen end },
+        MerchantFrame = { selectedTab = 1, IsShown = function() return state.merchantOpen end },
+        MERCHANT_HIGH_PRICE_COST = 1500000,
+        GetMerchantNumItems = function() return #state.offers end,
+        GetMerchantItemID = function(index) return state.offers[index].itemID end,
+        GetMerchantItemLink = function(index) return Item(1, state.offers[index].itemID).hyperlink end,
+        GetMerchantItemMaxStack = function(index) return state.offers[index].maxQuantity end,
+        C_MerchantFrame = { GetItemInfo = function(index) return state.offers[index] end },
+        BuyMerchantItem = function(index, count)
+            local request = { kind = "buy", itemID = state.offers[index].itemID, count = count }
+            state.requests[#state.requests + 1] = request
+            if state.onBuy then state.onBuy(request) end
+        end,
         StaticPopup_Visible = function(which)
             return state.deletePopup and which == "DELETE_GOOD_ITEM" and 1 or nil
         end,
@@ -247,9 +267,11 @@ local function NewEnvironment(...)
     Load("Core.lua")
     Load("Log.lua")
     Load("Conditions.lua")
+    Load("Restock.lua")
+    local ValidateIntent, IntentMatchesActor = Wild.ValidateIntent, Wild.IntentMatchesActor
     Wild.BuildCharContext = function() return {} end
-    Wild.ValidateIntent = function() return true end
-    Wild.IntentMatchesActor = function() return true end
+    Wild.ValidateIntent = function(intent) return intent.action ~= "restock" or ValidateIntent(intent) end
+    Wild.IntentMatchesActor = function(intent) return intent.action ~= "restock" or IntentMatchesActor(intent) end
     Wild.IntentMatchesItem = function(intent, itemID)
         return not intent.itemID or intent.itemID == itemID
     end
@@ -870,6 +892,177 @@ local tests = {
         Fire("MERCHANT_SHOW")
         RunTimers(); RunTimers(); Tick(); ClickDestroy()
         Equal(#state.requests, 0)
+    end },
+    { "restock counts excluded bags and buys only complete packs within the deficit", function()
+        local Wild, state, Fire, RunTimers = NewEnvironment("Inventory.lua", "Vendor.lua")
+        Wild.db.includeReagentBag = false
+        Wild.db.intents = { { action = "restock", itemID = 1, count = 22 } }
+        state.bags[0][1], state.bags[5][1] = Item(6), Item(5)
+        state.offers = { Offer(2, 1, 1, -1, 20), Offer(1, 100, 5, -1, 20) }
+
+        Fire("PLAYER_INTERACTION_MANAGER_FRAME_SHOW", 5)
+        Fire("MERCHANT_SHOW")
+        RunTimers()
+        Equal(#state.requests, 1)
+        Equal(state.requests[1].itemID, 1)
+        Equal(state.requests[1].count, 10)
+        state.bags[5][1] = Item(15)
+        Fire("BAG_UPDATE_DELAYED")
+        Equal(#ActionEntries(Wild, "buy"), 0)
+        state.money = state.money - 200
+        Fire("PLAYER_MONEY")
+        Fire("BAG_UPDATE_DELAYED")
+        Equal(#state.requests, 1)
+        local entries = ActionEntries(Wild, "buy")
+        Equal(#entries, 1)
+        Equal(entries[1].count, 10)
+        Equal(entries[1].copper, 200)
+    end },
+    { "restock waits for merchant data and uses the highest target that applies to this character", function()
+        local Wild, state, Fire, RunTimers = NewEnvironment("Inventory.lua", "Vendor.lua")
+        Equal(Wild.SetRestockIntent(nil, { itemID = 1, count = 10 }), true)
+        Equal(Wild.SetRestockIntent(nil, { itemID = 1, count = 12, actors = { { value = "Test-Realm" } } }), true)
+        Equal(Wild.SetRestockIntent(nil, { itemID = 1, count = 20, actors = {
+            { value = "Test-Realm", exclude = true },
+        } }), true)
+        state.bags[0][1] = Item(8)
+        Fire("MERCHANT_SHOW")
+        RunTimers()
+        Equal(#state.requests, 0)
+        state.offers = { Offer(1, 10, 1, -1, 20) }
+        Fire("MERCHANT_UPDATE")
+        Equal(#state.requests, 1)
+        Equal(state.requests[1].count, 4)
+    end },
+    { "restock respects the purchase limit, stock, and gold without reentrant buys", function()
+        for _, availableGold in ipairs({ 180, 1000 }) do
+            local Wild, state, Fire, RunTimers, _, _, _, _, Messages = NewEnvironment("Inventory.lua", "Vendor.lua")
+            Wild.db.intents = { { action = "restock", itemID = 1, count = 20 } }
+            local offer = Offer(1, 30, 1, 7, 5)
+            state.offers, state.money = { offer }, availableGold
+            local insideBuy, received = false, 0
+            state.onBuy = function(request)
+                Equal(insideBuy, false)
+                insideBuy = true
+                received = received + request.count
+                offer.numAvailable = offer.numAvailable - request.count
+                state.money = state.money - request.count * offer.price
+                Fire("PLAYER_MONEY")
+                state.bags[0][1] = Item(received)
+                Fire("BAG_UPDATE_DELAYED")
+                insideBuy = false
+            end
+
+            Fire("MERCHANT_SHOW")
+            RunTimers()
+            local expected = availableGold == 180 and 6 or 7
+            Equal(#state.requests, 2)
+            Equal(state.requests[1].count, 5)
+            Equal(state.requests[2].count, expected - 5)
+            Equal(received, expected)
+            Equal(#Messages("Bought "), 1)
+        end
+    end },
+    { "restock retains partial receipts but does not retry the unconfirmed quantity", function()
+        local Wild, state, Fire, RunTimers, RunTimeouts = NewEnvironment("Inventory.lua", "Vendor.lua")
+        Wild.db.intents = { { action = "restock", itemID = 1, count = 6 } }
+        state.offers = { Offer(1, 10, 1, -1, 20) }
+        Fire("MERCHANT_SHOW")
+        RunTimers()
+        Equal(#state.requests, 1)
+        state.bags[0][1], state.money = Item(2), state.money - 20
+        Fire("BAG_UPDATE_DELAYED")
+        RunTimeouts()
+        Fire("MERCHANT_UPDATE")
+        Equal(#state.requests, 1)
+        local entries = ActionEntries(Wild, "buy")
+        Equal(#entries, 1)
+        Equal(entries[1].count, 2)
+        Equal(entries[1].copper, 20)
+        Equal(Wild.GetLogEntries("unconfirmed")[1].unconfirmedCount, 4)
+    end },
+    { "restock closing stops further purchases and the bypass key skips the next visit", function()
+        local Wild, state, Fire, RunTimers = NewEnvironment("Inventory.lua", "Vendor.lua")
+        Wild.SetSetting("intentBypassModifier", "SHIFT")
+        Wild.db.intents = { { action = "restock", itemID = 1, count = 12 } }
+        state.offers = { Offer(1, 10, 1, -1, 5) }
+        Fire("MERCHANT_SHOW")
+        RunTimers()
+        Equal(#state.requests, 1)
+
+        state.merchantOpen = false
+        Fire("MERCHANT_CLOSED")
+        state.bags[0][1], state.money = Item(5), state.money - 50
+        Fire("PLAYER_MONEY")
+        Fire("BAG_UPDATE_DELAYED")
+        Equal(ActionEntries(Wild, "buy")[1].count, 5)
+        state.merchantOpen, state.modifiers.SHIFT = true, true
+        Fire("PLAYER_INTERACTION_MANAGER_FRAME_SHOW", 5)
+        state.modifiers.SHIFT = false
+        Fire("MERCHANT_SHOW")
+        RunTimers()
+        Equal(#state.requests, 1)
+    end },
+    { "restock never spends alternate currency or skips a high-price confirmation", function()
+        local Wild, state, Fire, RunTimers = NewEnvironment("Inventory.lua", "Vendor.lua")
+        Wild.db.intents = {
+            { action = "restock", itemID = 1, count = 1 },
+            { action = "restock", itemID = 2, count = 1 },
+            { action = "restock", itemID = 3, count = 1, enabled = false },
+        }
+        state.money = 3000000
+        state.offers = { Offer(1, 10, 1, -1, 1), Offer(2, 1500000, 1, -1, 1), Offer(3, 10, 1, -1, 1) }
+        state.offers[1].hasExtendedCost = true
+        Fire("MERCHANT_SHOW")
+        RunTimers()
+        Equal(#state.requests, 0)
+        Equal(#Wild.GetLogEntries("warning"), 2)
+    end },
+    { "restock does not turn a cursor move or buyback tab into a purchase", function()
+        local Wild, state, Fire, RunTimers, _, _, _, _, _, env = NewEnvironment("Inventory.lua", "Vendor.lua")
+        Wild.db.intents = { { action = "restock", itemID = 1, count = 5 } }
+        state.offers = { Offer(1, 10, 1, -1, 5) }
+        state.cursor = { item = Item(2) }
+        Fire("MERCHANT_SHOW")
+        RunTimers()
+        state.cursor, state.bags[0][1] = nil, Item(2)
+        Fire("BAG_UPDATE_DELAYED")
+        Equal(#state.requests, 0)
+
+        Fire("MERCHANT_CLOSED")
+        env.MerchantFrame.selectedTab = 2
+        Fire("MERCHANT_SHOW")
+        RunTimers()
+        Equal(#state.requests, 0)
+
+        Fire("MERCHANT_CLOSED")
+        env.MerchantFrame.selectedTab = 1
+        Fire("MERCHANT_SHOW")
+        RunTimers()
+        Equal(#state.requests, 1)
+        Equal(state.requests[1].count, 3)
+    end },
+    { "vendor restocks after sales settle and protects stock from automatic sales", function()
+        local Wild, state, Fire, RunTimers, _, Apply, Tick = NewEnvironment("Inventory.lua", "Vendor.lua")
+        Wild.db.intents = {
+            { action = "sell", groups = { {} } },
+            { action = "restock", itemID = 1, count = 10 },
+        }
+        state.bags[0][1], state.bags[0][2] = Item(3), Item(1, 2)
+        state.selling = true
+        state.offers = { Offer(1, 10, 1, -1, 20) }
+        Fire("MERCHANT_SHOW")
+        RunTimers()
+        Tick()
+        Equal(#state.requests, 1)
+        Equal(state.requests[1].item.itemID, 2)
+        Apply(1)
+        Fire("BAG_UPDATE_DELAYED")
+        Tick()
+        RunTimers()
+        Equal(#state.requests, 2)
+        Equal(state.requests[2].kind, "buy")
+        Equal(state.requests[2].count, 7)
     end },
     { "an intent bypass leaves independent automation, loot triggers, and manual bank rules available", function()
         local Wild, state, Fire, RunTimers, _, _, _, ClickDestroy, _, env =

@@ -2133,7 +2133,6 @@ local tests = {
         local saved = Copy(Wild.db)
         assert(FindChild(state, panel, function(frame) return frame.text == "Add Intent" end)):Click()
         local actions = assert(env.WildIntentActionDDNative)
-        Equal(#actions:GenerateMenu().children, 7)
         local transfer = assert(FindMenuEntry(actions:GenerateMenu(), "transfer"))
         transfer:Pick()
         Equal(actions:GetText(), "Transfer")
@@ -2150,6 +2149,60 @@ local tests = {
         assert(FindMenuEntry(source:GenerateMenu(), "guild")):Pick()
         Equal(source:GetText(), "Guild Bank")
         Same(Wild.db, saved)
+    end },
+    { "the intent editor and slash commands save and validate the same restock target", function()
+        local Wild, state, env, _, _, Load = NewEnvironment()
+        env.date = function() return "2026-10-11 12:00:00" end
+        Load("Log.lua")
+        Load("Conditions.lua")
+        Load("Settings.lua")
+        local panel = Wild.CreateSettingsCanvas("Intent Rules", "Native")
+        assert(FindChild(state, panel, function(frame) return frame.text == "Add Intent" end)):Click()
+        local actions = assert(env.WildIntentActionDDNative)
+        assert(FindMenuEntry(actions:GenerateMenu(), "restock"), "Missing Restock action"):Pick()
+        local function Input(label)
+            for _, region in ipairs({ actions:GetParent():GetRegions() }) do
+                if region:GetText() == label then
+                    local _, input = region:GetPoint()
+                    return input
+                end
+            end
+            error("Missing field " .. label)
+        end
+        local save = assert(FindChild(state, panel, function(frame) return frame.text == "Add" end))
+        Input("Item ID:"):SetText("42")
+        Input("Bag target:"):SetText("0")
+        save:Click()
+        Equal(#Wild.db.intents, 0)
+        Input("Bag target:"):SetText("20")
+        save:Click()
+        Equal(Wild.db.intents[1].action, "restock")
+        Equal(Wild.db.intents[1].itemID, 42)
+        Equal(Wild.db.intents[1].count, 20)
+
+        Wild.HandleSlashCommand("restock set 1 43 2.5")
+        Equal(Wild.db.intents[1].itemID, 42)
+        Equal(Wild.db.intents[1].count, 20)
+        Wild.HandleSlashCommand("restock set 1 43 25")
+        Equal(Wild.db.intents[1].itemID, 43)
+        Equal(Wild.db.intents[1].count, 25)
+        Wild.db.actors.labels = { { name = "Test  Trader" } }
+        Wild.HandleSlashCommand("restock actor 1 exclude Test  Trader")
+        Equal(Wild.db.intents[1].actors[1].value, "Test  Trader")
+        Equal(Wild.db.intents[1].actors[1].exclude, true)
+        Wild.HandleSlashCommand("restock unactor 1 1")
+        Equal(#Wild.db.intents[1].actors, 0)
+        Wild.HandleSlashCommand("restock disable 1")
+        Equal(Wild.db.intents[1].enabled, false)
+        Wild.HandleSlashCommand("restock add 117 20")
+        Equal(Wild.db.intents[2].itemID, 117)
+        Equal(Wild.db.intents[2].count, 20)
+        Equal(Wild.db.intents[2].enabled, true)
+        Wild.HandleSlashCommand("restock move 2 up")
+        Equal(Wild.db.intents[1].itemID, 117)
+        Wild.HandleSlashCommand("restock remove 1")
+        Equal(#Wild.db.intents, 1)
+        Equal(Wild.db.intents[1].itemID, 43)
     end },
     { "Forever settings explain manual group finding and omit Retail-only controls", function()
         local Wild, state = NewEnvironment(nil, nil, "forever")

@@ -7,7 +7,7 @@ local RESULT_FIELDS = {
     "source", "target", "recipient", "sender", "subject", "unconfirmedCount", "unconfirmedCopper", "reason", "errorType",
 }
 local ACTION_VERBS = {
-    sell = "Sold", deposit = "Deposited", withdraw = "Withdrew",
+    sell = "Sold", buy = "Bought", deposit = "Deposited", withdraw = "Withdrew",
     transfer = "Transferred", mail = "Mailed", destroy = "Destroyed", collect_gold = "Collected",
 }
 local BANK_NAMES = { character = "Character bank", warband = "Warband bank", guild = "Guild bank" }
@@ -54,7 +54,7 @@ function Wild.Log(source, msg)
 end
 
 --- Format a confirmed item or gold result using the current money display.
---- @param action string sell, deposit, withdraw, transfer, mail, destroy, or collect_gold
+--- @param action string buy, sell, deposit, withdraw, transfer, mail, destroy, or collect_gold
 --- @param result table Item quantity or copper amount, with its actual route
 --- @return string Display message without the Wild chat prefix
 function Wild.FormatActionResult(action, result)
@@ -65,7 +65,7 @@ function Wild.FormatActionResult(action, result)
         subject = Wild.FormatGold(result.copper)
     end
     local message = assert(ACTION_VERBS[action], "Unknown item action") .. " " .. subject
-    if action == "sell" then
+    if action == "sell" or action == "buy" then
         message = message .. " for " .. Wild.FormatGold(result.copper)
     elseif action == "deposit" then
         message = message .. " to " .. (BANK_NAMES[result.target] or result.target)
@@ -84,7 +84,7 @@ end
 
 --- Save one newly confirmed quantity. Result tables are copied, not retained.
 --- @param source string Processor name
---- @param action string sell, deposit, withdraw, transfer, mail, destroy, or collect_gold
+--- @param action string buy, sell, deposit, withdraw, transfer, mail, destroy, or collect_gold
 --- @param result table Confirmed count and item metadata, or copper for gold; not a running total
 function Wild.LogAction(source, action, result)
     assert(ACTION_VERBS[action], "Unknown item action")

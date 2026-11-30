@@ -944,7 +944,7 @@ local function Initialize()
     AddDropdown(category, "intentBypassModifier", "Intent rule bypass key", Settings.VarType.String, {
         { "NONE", NONE_KEY }, { "SHIFT", SHIFT_KEY }, { "CTRL", CTRL_KEY }, { "ALT", ALT_KEY },
     }, "Hold this key until a bank, guild bank, vendor, or mailbox opens. Wild does not start intent rules for that visit. " ..
-        "At the mailbox, this key also skips automatic collection of incoming mail. " ..
+        "At a vendor, this includes Restock. At the mailbox, this key also skips automatic collection of incoming mail. " ..
         "Auto-repair and Warband auto-deposits still use their own settings.")
     CreateCommandsPage()
     CreateLFGPage()

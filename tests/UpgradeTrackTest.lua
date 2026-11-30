@@ -23,7 +23,7 @@ local function NewEnvironment()
     local state = { frames = {}, items = {} }
     local methods = {}
     for _, name in ipairs({
-        "SetPoint", "SetWidth", "SetHeight", "SetSize", "SetScrollChild",
+        "SetPoint", "ClearAllPoints", "SetWidth", "SetHeight", "SetSize", "SetScrollChild",
         "HookScript", "SetBackdrop", "SetBackdropColor", "SetBackdropBorderColor",
         "SetJustifyH", "SetAutoFocus", "SetMaxLetters", "SetFontObject",
         "SetNumeric", "SetScale", "Hide", "RegisterEvent",

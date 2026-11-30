@@ -2797,7 +2797,7 @@ local function CreateIntentRulesTab(namespace)
     desc:SetPoint("TOPLEFT", title, "BOTTOMLEFT", 0, -8)
     desc:SetPoint("RIGHT", sc, "RIGHT", -16, 0)
     desc:SetJustifyH("LEFT")
-    desc:SetText("|cff888888Define automation intents: deposit, withdraw, sell, destroy, mail, hold, or transfer. Conditions control which items are matched.|r")
+    desc:SetText("|cff888888Define rules to bank, sell, restock, destroy, or mail items. Set conditions or specify an exact item ID, depending on the action.|r")
 
     -- Intent list
     local listFrame = CreateFrame("Frame", nil, sc, "BackdropTemplate")
@@ -2995,6 +2995,7 @@ local function CreateIntentRulesTab(namespace)
         { text = "Withdraw", value = "withdraw" },
         { text = "Transfer", value = "transfer" },
         { text = "Sell", value = "sell" },
+        { text = "Restock", value = "restock" },
         { text = "Destroy", value = "destroy" },
         { text = "Mail", value = "mail" },
         { text = "Hold", value = "hold" },
@@ -3043,6 +3044,33 @@ local function CreateIntentRulesTab(namespace)
     recipientInput:SetAutoFocus(false)
     recipientInput:SetMaxLetters(50)
     recipientInput:SetFontObject("GameFontHighlight")
+
+    local function CreateRestockField(text, previous)
+        local label = editor:CreateFontString(nil, "ARTWORK", "GameFontHighlightSmall")
+        label:SetText(text)
+        local input = CreateFrame("EditBox", nil, editor, "InputBoxTemplate")
+        input:SetSize(100, 22)
+        input:SetAutoFocus(false)
+        input:SetFontObject("GameFontHighlight")
+        PositionEditorRow(label, input, previous, 0)
+        return label, input
+    end
+    local restockItemLabel, restockItemInput = CreateRestockField("Item ID:", actionDD)
+    local restockCountLabel, restockCountInput = CreateRestockField("Bag target:", restockItemInput)
+    local restockInfo = CreateFrame("Button", nil, editor, "UIPanelButtonTemplate")
+    restockInfo:SetSize(22, 22)
+    restockInfo:SetPoint("LEFT", restockCountInput, "RIGHT", 8, 0)
+    restockInfo:SetText("i")
+    restockInfo:SetScript("OnEnter", function(self)
+        GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
+        GameTooltip:SetText("Restock from vendors")
+        GameTooltip:AddLine("Enter an item ID and a whole bag target from 1 to 99999. This rule spends gold when you open a vendor " ..
+            "that sells the item. For example, with 8 in your bags and a target of 20, Wild buys up to 12. " ..
+            "Wild counts the reagent bag, does not buy packs that exceed the target, and skips offers that are not gold-only " ..
+            "or need confirmation. Active Restock intents also keep these items out of automatic vendor sales.", 1, 1, 1, true)
+        GameTooltip:Show()
+    end)
+    restockInfo:SetScript("OnLeave", function() GameTooltip:Hide() end)
 
     -- Gold target input (for hold action)
     local goldLabel = editor:CreateFontString(nil, "ARTWORK", "GameFontHighlightSmall")
@@ -4258,6 +4286,8 @@ local function CreateIntentRulesTab(namespace)
         saveBtn:ClearAllPoints()
         if condEditor:IsShown() then
             saveBtn:SetPoint("TOPLEFT", condEditor, "BOTTOMLEFT", 2, -8)
+        elseif restockCountInput:IsShown() then
+            saveBtn:SetPoint("TOPLEFT", restockCountLabel, "BOTTOMLEFT", 0, -16)
         elseif addHoldGoldBtn:IsShown() then
             saveBtn:SetPoint("TOPLEFT", addHoldGoldBtn, "BOTTOMLEFT", -2, -12)
         elseif addCondBtn:IsShown() then
@@ -4281,9 +4311,10 @@ local function CreateIntentRulesTab(namespace)
         local action = editorIntent.action or "deposit"
         local isHold = (action == "hold")
         local isMail = (action == "mail")
+        local isRestock = (action == "restock")
         local isTransfer = (action == "transfer")
         local needsTarget = (action == "deposit" or action == "withdraw" or action == "hold" or action == "transfer")
-        local needsCond = true  -- all actions show conditions/groups
+        local needsCond = not isRestock
 
         sourceLabel:SetShown(needsTarget and not isTransfer)
         sourceDD:SetShown(needsTarget)
@@ -4292,6 +4323,12 @@ local function CreateIntentRulesTab(namespace)
         transferTargetLabel:SetShown(isTransfer)
         recipientLabel:SetShown(isMail)
         recipientInput:SetShown(isMail)
+        restockItemLabel:SetShown(isRestock)
+        restockItemInput:SetShown(isRestock)
+        restockCountLabel:SetShown(isRestock)
+        restockCountInput:SetShown(isRestock)
+        restockInfo:SetShown(isRestock)
+        if isRestock then HideCondEditor() end
         -- Root gold/keep fields are removed — now per-group
         goldLabel:SetShown(false)
         goldInput:SetShown(false)
@@ -4486,6 +4523,8 @@ local function CreateIntentRulesTab(namespace)
         transferSourceDD:OverrideText(sourceText)
 
         recipientInput:SetText(editorIntent.recipient or "")
+        restockItemInput:SetText(editingIntent and tostring(editingIntent.itemID or "") or "")
+        restockCountInput:SetText(editingIntent and tostring(editingIntent.count or "") or "")
 
         -- Destroy unsellable
         destroyUnsellableCB:SetChecked(editorIntent.destroyUnsellable or false)
@@ -4517,9 +4556,13 @@ local function CreateIntentRulesTab(namespace)
             editingIndex = currentIndex
         end
         local action = editorIntent.action or "deposit"
+        local restockItemID, restockCount
 
-        -- Hold: must have at least one gold or item group
-        if action == "hold" then
+        if action == "restock" then
+            restockItemID, restockCount = tonumber(restockItemInput:GetText()), tonumber(restockCountInput:GetText())
+            local valid, reason = Wild.ValidateIntent({ action = action, itemID = restockItemID, count = restockCount })
+            if not valid then Wild.Warn("Vendor", reason); return end
+        elseif action == "hold" then
             local hasGold = false
             local hasItems = false
             for _, g in ipairs(editorGroups) do
@@ -4598,13 +4641,15 @@ local function CreateIntentRulesTab(namespace)
             savedIntent.target = editorIntent.target or "warband"
         elseif action == "mail" then
             savedIntent.recipient = recipientInput:GetText() or ""
+        elseif action == "restock" then
+            savedIntent.itemID, savedIntent.count = restockItemID, restockCount
         end
 
         if action == "sell" and destroyUnsellableCB:GetChecked() then
             savedIntent.destroyUnsellable = true
         end
 
-        for _, g in ipairs(editorGroups) do
+        for _, g in ipairs(action ~= "restock" and editorGroups or {}) do
             local savedGroup = { mode = g.mode or "include", kind = g.kind or "items" }
             if g.kind == "gold" then
                 savedGroup.gold = g.gold or 0

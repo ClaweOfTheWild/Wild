@@ -160,7 +160,7 @@ local function NewEnvironment()
             end,
         },
         MerchantFrame = { IsShown = function() return true end },
-        Enum = { PlayerInteractionType = { Merchant = 5 } },
+        Enum = { BagIndex = { ReagentBag = 5 }, PlayerInteractionType = { Merchant = 5 } },
     }, { __index = _G })
     setfenv(assert(loadfile("Core.lua")), env)("Wild", Wild)
     Wild.GetPlayerBags = function() return { 0, 5 } end
@@ -170,6 +170,7 @@ local function NewEnvironment()
     setfenv(assert(loadfile("Log.lua")), env)("Wild", Wild)
     Wild.Log = function(_, message) state.messages[#state.messages + 1] = message end
     setfenv(assert(loadfile("Conditions.lua")), env)("Wild", Wild)
+    setfenv(assert(loadfile("Restock.lua")), env)("Wild", Wild)
 
     local function Fire(event)
         for _, frame in ipairs(state.frames) do

@@ -156,6 +156,7 @@ local function BuildSellBatch()
     local charCtx = Wild.BuildCharContext()
     local pending = {}
     local destroyPending = {}
+    local restockTargets = Wild.GetRestockTargets()
 
     -- Build per-group sell entries with individual quotas
     local groupEntries = {}
@@ -187,7 +188,7 @@ local function BuildSellBatch()
         local numSlots = C_Container.GetContainerNumSlots(bag)
         for slot = 1, numSlots do
             local info = C_Container.GetContainerItemInfo(bag, slot)
-            if info and info.itemID then
+            if info and info.itemID and not restockTargets[info.itemID] then
                 info.bag = bag; info.slot = slot
                 for _, ge in ipairs(groupEntries) do
                     if Wild.IntentMatchesItem(ge.subIntent, info.itemID, info, charCtx) then
@@ -238,6 +239,7 @@ local sellLoopActive = false
 local sellPassNum = 0
 local sellGeneration = 0
 local sellConfirmationTimer
+local sellVisit
 local RunSellPass
 local CONFIRMATION_TIMEOUT = 5
 
@@ -326,6 +328,9 @@ local function FinishSellLoop(warning)
         end
         Wild.Print(string.format("|cff00ccffWild:|r Auto-sold %d item(s) for %s.", sellFrame.soldCount, Wild.FormatGold(sellFrame.totalCopper)))
     end
+    local visit = sellVisit
+    sellVisit = nil
+    if not warning and visit then Wild.StartVendorRestock(visit) end
 end
 
 local function ScheduleSellPass()
@@ -389,9 +394,10 @@ RunSellPass = function()
     sellFrame:Show()
 end
 
-local function ProcessSellIntents()
+local function ProcessSellIntents(visit)
     if not Wild.db or not Wild.db.intents or sellLoopActive then return end
     sellLoopActive = true
+    sellVisit = visit
     sellGeneration = sellGeneration + 1
     local generation = sellGeneration
     sellPassNum = 0
@@ -465,22 +471,21 @@ end
 -- Event handling
 -- ============================================================
 
-local lastMerchantOpen = 0
 local function OnMerchantOpened()
     if not Wild.db then return end
     local visit = Wild.OpenIntentVisit("vendor")
-    local now = GetTime()
-    if now - lastMerchantOpen < 1 then return end
-    lastMerchantOpen = now
+    if visit.vendorStarted then return end
+    visit.vendorStarted = true
     ProcessAutoRepair()
     if visit.bypassed then return end
     C_Timer.After(Wild.db.advanced.sellStartDelay, function()
-        if not visit.closed then ProcessSellIntents() end
+        if not visit.closed then ProcessSellIntents(visit) end
     end)
 end
 
 local function OnMerchantClosed()
-    if Wild.CloseIntentVisit("vendor") then lastMerchantOpen = 0 end
+    Wild.CloseIntentVisit("vendor")
+    Wild.CloseVendorRestock()
     if sellLoopActive then
         local complete = CollectSellResults()
         FinishSellLoop(not complete and "Some vendor sales were not confirmed before the merchant closed." or nil)

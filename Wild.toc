@@ -16,6 +16,7 @@ CastHistory.lua
 LFG.lua
 Bank.lua
 Inventory.lua
+Restock.lua
 Vendor.lua
 Reputation.lua
 Currency.lua

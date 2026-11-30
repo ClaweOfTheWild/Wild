@@ -674,13 +674,13 @@ end
 -- Item-action evidence and result aggregation
 -- ============================================================
 
-function Wild.CaptureBagItemCounts(bags)
+function Wild.CaptureBagItemCounts(bags, byItemID)
     local counts = {}
     for _, bag in ipairs(bags) do
         for slot = 1, C_Container.GetContainerNumSlots(bag) do
             local info = C_Container.GetContainerItemInfo(bag, slot)
             if info and info.itemID then
-                local key = info.hyperlink or info.itemID
+                local key = not byItemID and info.hyperlink or info.itemID
                 counts[key] = (counts[key] or 0) + (info.stackCount or 1)
             end
         end
@@ -688,8 +688,8 @@ function Wild.CaptureBagItemCounts(bags)
     return counts
 end
 
-function Wild.CapturePlayerItemCounts()
-    return Wild.CaptureBagItemCounts(Wild.GetPlayerStorageBags())
+function Wild.CapturePlayerItemCounts(byItemID)
+    return Wild.CaptureBagItemCounts(Wild.GetPlayerStorageBags(), byItemID)
 end
 
 -- Optional snapshots let overlapping batches share one physical scan.

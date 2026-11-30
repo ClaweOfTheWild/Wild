@@ -127,6 +127,7 @@ local function NewEnvironment()
     Wild.Log = function(_, message) state.logs[#state.logs + 1] = message end
     setfenv(assert(loadfile("Conditions.lua")), env)("Wild", Wild)
     setfenv(assert(loadfile("Bank.lua")), env)("Wild", Wild)
+    setfenv(assert(loadfile("Restock.lua")), env)("Wild", Wild)
     setfenv(assert(loadfile("Vendor.lua")), env)("Wild", Wild)
     setfenv(assert(loadfile("Tooltip.lua")), env)("Wild", Wild)
 
