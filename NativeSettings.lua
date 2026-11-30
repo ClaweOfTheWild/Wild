@@ -670,7 +670,7 @@ local function CreateQuestsPage()
         "Hold this modifier while interacting with an NPC to invert quest automation.")
     AddHeader(layout, "Auto-Hand-In")
     local handIn = AddCheckbox(category, "quests.autoHandIn", "Enable auto-hand-in",
-        "Continue and complete finished quests automatically.", "autohandin")
+        "Continue and complete finished quests automatically. In Forever, hand in Scourgestones from your bags in batches of 20 Minion's, 10 Invader's, or 1 Corruptor's.", "autohandin")
     AddCheckbox(category, "quests.autoSelectReward", "Auto-select best reward",
         "Select the reward with the highest vendor price. Disable to choose rewards manually.", nil, nil, handIn)
 end

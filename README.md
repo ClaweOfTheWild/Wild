@@ -368,6 +368,29 @@ an unknown name is displayed as its item ID without changing the saved choice.
 Failed background lookups do not print warnings in chat. Wild still warns if
 an item ID fails to load when you set its choice directly.
 
+## Hand in Argent Dawn Scourgestones
+
+In Forever, enable **Wild > Quests > Enable auto-hand-in** or enter
+`/wild quests handin on`. You do not need to enable auto-accept. Talk to one of
+these officers after you unlock the repeatable quests with **Argent Dawn Commission**:
+
+| Officer | Location |
+| --- | --- |
+| [Argent Officer Pureheart](https://www.wowhead.com/classic/npc=10840/argent-officer-pureheart) | Chillwind Camp, Western Plaguelands |
+| [Argent Officer Garush](https://www.wowhead.com/classic/npc=10839/argent-officer-garush) | The Bulwark, Tirisfal Glades |
+| [Duke Nicholas Zverenhoff](https://www.wowhead.com/classic/npc=11039/duke-nicholas-zverenhoff) | Light's Hope Chapel, Eastern Plaguelands |
+
+Wild hands in full batches in this order: [20 Minion's](https://www.wowhead.com/classic/quest=5510/minions-scourgestones),
+[10 Invader's](https://www.wowhead.com/classic/quest=5509/invaders-scourgestones),
+then [1 Corruptor's](https://www.wowhead.com/classic/quest=5508/corruptors-scourgestones).
+It counts only the stones in your bags. If none of the listed hand-ins has
+enough stones, Wild leaves the quest list alone.
+
+If the game shows the list again after a hand-in, Wild waits for confirmation
+and checks your bags before it selects another batch. If the game closes the
+dialog, talk to the officer again. Hold the quest pause key (Shift by default)
+to talk without quest automation.
+
 ## Plan a Saltheril's Soiree week
 
 The opt-in Soiree advisor suggests an invitation and Favor allocation toward
@@ -584,6 +607,7 @@ lua tests\ForeverCompatibilityTest.lua
 lua tests\RetailCompatibilityTest.lua
 lua tests\IntentLoggingTest.lua
 lua tests\InboxBrowserTest.lua
+lua tests\QuestsTest.lua
 lua tests\SoireePlannerTest.lua
 lua tests\SoireeAdvisorTest.lua
 lua tests\NativeSettingsTest.lua
@@ -610,6 +634,9 @@ For the mailbox, [verify layout, selective collection, and sending in both clien
 Native settings fixtures cover inline numeric entry, draft cancellation, row
 reuse, and alphabetical command discovery and copying. Check number-field
 placement and command list scrolling in both clients.
+Quest fixtures cover the Forever Scourgestone quest IDs, full-batch selection,
+and confirmation order. A live Forever check must confirm whether each
+officer's quest list returns after the reward.
 
 ## Sources
 

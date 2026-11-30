@@ -713,7 +713,7 @@ RegisterCommand("quests", {
     { "accept on|off", "Set automatic quest acceptance." },
     { "autoaccept on|off", "Alias for quests accept." },
     { "autohandin on|off", "Alias for quests handin." },
-    { "handin on|off", "Set automatic quest hand-in." },
+    { "handin on|off", "Set automatic quest hand-in. In Forever, this includes full batches of Argent Dawn Scourgestones from your bags." },
 }, function(args)
     if #args == 0 then
         Print("Quest Auto-Accept: " .. StatusText(Wild.IsFeatureEnabled("autoaccept")))
@@ -805,7 +805,7 @@ RegisterFeatureCommand("auctionhouse", "Show or set default Auction House filter
 RegisterFeatureCommand("autoaccept", "Show or set automatic quest acceptance.")
 RegisterFeatureCommand("autoacceptqueue", "Show or set automatic acceptance of queue role checks. Retail only.")
 RegisterFeatureCommand("autoconfirmrole", "Show or set automatic role confirmation when invited. Retail only.")
-RegisterFeatureCommand("autohandin", "Show or set automatic quest hand-in.")
+RegisterFeatureCommand("autohandin", "Show or set automatic quest hand-in, including Argent Dawn Scourgestone batches in Forever.")
 RegisterFeatureCommand("autoloot", "Show or set WoW's Auto-Loot setting.")
 RegisterFeatureCommand("autoreply", "Show or set automatic replies to Mythic+ whispers. Retail only.")
 RegisterFeatureCommand("autorolecheck", "Show or set automatic acceptance of queue role checks. Retail only.")
