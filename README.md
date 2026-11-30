@@ -159,7 +159,7 @@ mailbox.
 | --- | --- |
 | **List** | Read and reply to letters, confirm C.O.D. payments, or check letters for bulk actions. |
 | **Items** | Search and take individual attachment stacks. This tab opens first. |
-| **Send** | Write mail with WoW's composer, or select **Process rules** to send items that match enabled Mail rules. |
+| **Send** | Write mail with WoW's composer or send messages from the outgoing plan. |
 
 **Items** shows one icon for each attachment stack in the mail WoW has loaded.
 The border uses WoW's item quality color, such as blue for rare or purple
@@ -214,27 +214,39 @@ The Lua equivalents are `Wild.CollectInboxGold()` for manual collection and
 `Wild.SetSetting` with `mail.autoCollectGold` or `mail.deleteAfterGold` for
 configuration.
 
-The **Outgoing plan** on the left shows each planned message in send order,
-with its recipient, item names, and quantities. It updates when your bags or
-rules change. Wild skips soulbound items even if they match a Mail rule.
-You do not need an exclusion rule.
+### Send matching items
 
-Select **Process rules** on **Send** to start with an empty composer.
-If the plan changed before Wild starts, review the updated list and
-select the button again. Wild waits for WoW to confirm each message before
-sending the next. The list shows what remains, and Wild checks the bags again
-for more matches after the last message. WoW confirmation prompts still
-require your approval.
+The **Outgoing plan** appears beside the composer on **Send** only.
+**List** and **Items** stay narrower and show only incoming mail.
+The plan shows recipients, item names, and quantities. It updates when
+your bags or rules change and excludes soulbound items.
+
+With an empty composer, choose what to send:
+
+| Action | What it sends |
+| --- | --- |
+| **By mail > Send mail** | Only that numbered message. |
+| **By rule > Run rule** | Only the planned items assigned to that rule, even if another rule uses the same recipient. |
+| **Process rules** | All planned messages. Wild checks the bags again for more matches after each pass. |
+
+If the selection changes before the send starts, review the updated plan
+and select the button again. Wild waits for WoW to confirm each message
+before it sends the next. WoW confirmation prompts still require your
+approval.
 
 To run the rules when you open a mailbox, turn on **Run Mail rules on open**
-in **Mail** settings. It is off by default and independent of **Collect
-incoming mail automatically**. The [intent rule bypass key](#intent-actions-and-logs)
-skips both automatic actions for the visit. It does not block **Process rules**.
-Use `/wild mail preview` to open the plan for the current visit without
-starting a send.
+in **Mail** settings. It is off by default and independent of incoming mail
+settings. The [intent rule bypass key](#intent-actions-and-logs) skips
+automatic collection and sending for the visit. It does not block manual
+actions. Use `/wild mail preview` to open **Send** without starting a send.
+Use `/wild mail run message 2` to send message 2 in **By mail**, or
+`/wild mail run rule 2` to send the items for rule 2 in **By rule**.
+Rule numbers follow the saved order in **Intent Rules**.
 
 Using Wild Mail stops automatic collection of both items and gold for the
 rest of that visit. It does not stop the separate gold-only option.
+
+### Use mailbox commands
 
 For example, `/wild inbox search Honey Cake` opens **Items** and filters the
 grid. Hover over an icon for its mail and slot numbers. To take slot 2 from
@@ -249,10 +261,12 @@ the standard mailbox for the visit. `Wild.SetInboxSelection(3, true)` checks a
 letter by number. `Wild.RunInboxBulk("return", "selected")` requests a bulk
 action and still requires the return confirmation. The saved settings are
 `mail.showInboxBrowser`, `mail.inboxSort`, `mail.keepUnread`, and `mail.autoSend`.
-`Wild.ShowMailRulePlan()` shows the plan at an open mailbox.
-`Wild.GetMailRulePlan()` returns a snapshot of the next pass or the remaining
-batches of an active run. `Wild.RunMailIntents()` returns `true` when it starts
-a run, not when it sends a batch. If it cannot start, it returns `false` and a
+`Wild.ShowMailRulePlan()` opens **Send** at an open mailbox.
+`Wild.GetMailRulePlan()` returns the next or remaining messages, the run
+status, and the plan grouped by rule when idle.
+`Wild.RunMailMessage(2)`, `Wild.RunMailRule(2)`, and `Wild.RunMailIntents()`
+start a message, rule, or full run. They return `true` when the run starts,
+not when it sends a batch. If a run cannot start, they return `false` and a
 reason message.
 
 ## Volume panel timeout

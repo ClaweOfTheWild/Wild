@@ -20,8 +20,9 @@ handling each letter separately and choose when outgoing rules run.
 - The current character's inbox and the standard WoW composer.
 - Bulk actions on all loaded letters or on a player-selected group.
 - Manual and automatic gold-only collection, with optional cleanup.
-- A read-only outgoing plan and manual and automatic runs of existing Mail
-  rules. Rule editing stays in **Intent Rules**.
+- An outgoing plan with manual runs of one message, one rule, or all Mail
+  rules, and optional automatic runs of all rules. Rule editing stays in
+  **Intent Rules**.
 
 ## Functional requirements
 
@@ -97,11 +98,20 @@ Scenario: Change the attachment sort order during a search
 
 ### FR6 - Control when outgoing rules run {#fr6}
 
-Opening Wild Mail MUST show a scrollable outgoing plan on the left on all
-three tabs. The plan MUST show each message in send order, with the
-recipient, item names, and quantities. It MUST update when bags or rules
-change and show the remaining messages during a run. Opening the preview
-with `/wild mail preview` MUST NOT start a send.
+Wild Mail MUST show the scrollable outgoing plan beside the composer on
+**Send** only. **List** and **Items** MUST use the narrower receiving
+layout. The plan MUST show messages in send order with their recipients,
+item names, and quantities. It MUST update when bags or rules change and
+show the remaining messages during a run. `/wild mail preview` MUST open
+**Send** without starting a send.
+
+The player MUST be able to send one message or run one rule from the plan.
+Sending one message MUST NOT send the rest of the plan. Running one rule
+MUST send only the planned items assigned to that rule. It MUST NOT send
+items assigned to other rules, even when they share a recipient. These
+actions MUST NOT add newly matching items to the selected scope. If the
+selection changes before dispatch, Wild MUST stop and show the updated
+plan instead of sending a different message.
 
 **Process rules** on **Send** and `/wild mail run` MUST start the same send
 queue. If the preview no longer matches the first pass when the button is
@@ -128,13 +138,19 @@ Scenario: Send matching items on request
   Given a Mail rule matches a stack in the player's bags
   And another Mail rule matches a different stack for a different recipient
   And Run Mail rules on open is off
-  When the player opens the mailbox
+  When the player opens the mailbox and selects Send
   Then the plan shows both recipients and their matching stacks
   And Wild sends nothing
   When the player selects Process rules once with no draft
   Then Wild requests a send for the first batch
   And Wild submits the next batch without another click after WoW confirms the first
   And Wild reports each batch as sent only after WoW confirms it
+
+Scenario: Send only the items assigned to one rule
+  Given two Mail rules use the same recipient and match different items
+  When the player selects By rule and runs the second rule
+  Then Wild sends only the stacks assigned to the second rule
+  And the first rule's items remain in the bags
 ```
 
 ### FR7 - Process selected or loaded mail {#fr7}

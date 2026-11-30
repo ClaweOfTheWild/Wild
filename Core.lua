@@ -1027,10 +1027,7 @@ function Wild.NotifySettingsChanged(key, source)
     if Wild.UpdateItemSearchLauncher and (not key or key == "itemSearch" or key:match("^itemSearch%.")) then
         Wild.UpdateItemSearchLauncher()
     end
-    if Wild.UpdateMailRulePlan and (not key or key == "intents" or key == "actors"
-        or key == "includeReagentBag" or key == "mail" or key == "mail.autoSend") then
-        Wild.UpdateMailRulePlan()
-    end
+    if Wild.OnMailPlanSettingsChanged then Wild.OnMailPlanSettingsChanged(key) end
 end
 
 function Wild.UpdateSettingsVisibility()

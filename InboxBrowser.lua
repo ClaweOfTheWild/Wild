@@ -4,12 +4,12 @@ local ADDON_NAME, Wild = ...
 local Inbox = Wild.InboxBulk
 local PANEL_WIDTH, PANEL_HEIGHT = 526, 540
 local PAGE_TOP, PAGE_FOOTER = 60, 52
-local PLAN_WIDTH, PLAN_INSET, PLAN_TOP, PLAN_BOTTOM = 236, 12, 51, 112
+local PLAN_WIDTH, PLAN_INSET, PLAN_TOP, PLAN_BOTTOM = 236, 12, 88, 72
 local GRID_LEFT, GRID_TOP, GRID_RIGHT, GRID_BOTTOM = 12, 56, 27, PAGE_FOOTER + 44
 local ICON_SIZE, ICON_STEP, ICON_BORDER_SIZE = 36, 41, 2
 local ICON_BACKDROP = { edgeFile = "Interface\\Buttons\\WHITE8X8", edgeSize = ICON_BORDER_SIZE }
 local UNKNOWN_ITEM_ICON = "Interface\\Icons\\INV_Misc_QuestionMark"
-local RULE_INSTRUCTIONS = "Send the outgoing plan, one mail at a time."
+local RULE_INSTRUCTIONS = "Send all planned mail, or choose a message or rule."
 local Lower = strlower or string.lower
 local EscapeText = Wild.EscapeChatText
 
@@ -83,16 +83,22 @@ local function CreateText(parent, font)
     return text
 end
 
+local function CreateButton(parent, width, text, callback)
+    local button = CreateFrame("Button", nil, parent, "UIPanelButtonTemplate")
+    button:SetSize(width, 22)
+    button:SetText(text)
+    button:SetScript("OnClick", callback)
+    return button
+end
+
 local function ClampPlanScroll(scroll)
     scroll:UpdateScrollChildRect()
     scroll:SetVerticalScroll(math.min(scroll:GetVerticalScroll(), scroll:GetVerticalScrollRange()))
 end
 
-local function FormatPlannedMail(index, batch)
-    local lines = { ("|cffffd100%d. To: %s|r"):format(index, EscapeText(batch.recipient)) }
-    if batch.pending then lines[#lines + 1] = "Waiting for WoW to confirm" end
+local function AppendPlannedItems(lines, entries)
     local items = {}
-    for _, item in ipairs(batch.items) do
+    for _, item in ipairs(entries) do
         Wild.MergeItemActionEntries(items, {
             { key = item.link or item.itemID, link = item.link, itemID = item.itemID, count = item.count },
         })
@@ -102,27 +108,82 @@ local function FormatPlannedMail(index, batch)
         name = name or C_Item.GetItemInfo(item.itemID) or ("Item %d"):format(item.itemID)
         lines[#lines + 1] = ("%d x %s"):format(item.count, EscapeText(name))
     end
+end
+
+local function FormatPlannedMail(index, batch)
+    local lines = { ("|cffffd100%d. To: %s|r"):format(index, EscapeText(batch.recipient)) }
+    if batch.pending then lines[#lines + 1] = "Waiting for WoW to confirm" end
+    AppendPlannedItems(lines, batch.items)
     return table.concat(lines, "\n")
 end
 
-function Wild.UpdateMailRulePlan(warning)
-    if not nativeLayout or not IsMailboxOpen() then return end
+local function FormatPlannedRule(rule)
+    local count = #rule.messages
+    local lines = { ("|cffffd100Rule %d: %s|r"):format(rule.index, EscapeText(rule.recipient)),
+        ("%d %s"):format(count, count == 1 and "message" or "messages") }
+    AppendPlannedItems(lines, rule.items)
+    return table.concat(lines, "\n")
+end
 
-    local plan, status = Wild.GetMailRulePlan()
+local function CreatePlanRow(parent)
+    local row = CreateFrame("Frame", nil, parent)
+    row:SetWidth(parent:GetWidth())
+    row.label = CreateText(row, "GameFontHighlightSmall")
+    row.label:SetPoint("TOPLEFT")
+    row.label:SetWidth(parent:GetWidth())
+    row.label:SetWordWrap(true)
+    row.send = CreateButton(row, 104, "", function(self)
+        local current, pressed = self.choice, self.pressed
+        self.pressed = nil
+        if pressed == false or not self:IsVisible() or not current then return end
+        local choice = pressed or current
+        if choice.run ~= current.run or choice.number ~= current.number then
+            panel.ruleStatus:SetText("Mail plan changed. Review it before sending.")
+            return
+        end
+        local _, message = choice.run(choice.number, choice.reviewed)
+        panel.ruleStatus:SetText(message or RULE_INSTRUCTIONS)
+    end)
+    row.send:SetPoint("TOPLEFT", row.label, "BOTTOMLEFT", 0, -3)
+    row.send:SetScript("OnMouseDown", function(self) self.pressed = self.choice end)
+    row.send:SetScript("OnHide", function(self)
+        if self.pressed then self.pressed = false end
+    end)
+    return row
+end
+
+function Wild.UpdateMailRulePlan(warning)
+    if not nativeLayout or panel.page ~= "Send" or not IsMailboxOpen() then return end
+
+    local plan, status, rules = Wild.GetMailRulePlan()
     panel.rulePlan = plan
-    local suffix = #plan == 1 and "message" or "messages"
+    local byRule = not status and panel.showPlanByRule
+    local entries = byRule and rules or plan
+    if byRule then
+        panel.planByMail:UnlockHighlight()
+        panel.planByRule:LockHighlight()
+    else
+        panel.planByMail:LockHighlight()
+        panel.planByRule:UnlockHighlight()
+    end
+    panel.planByRule:SetEnabled(status == nil)
+    panel.processRules:SetEnabled(status == nil)
+
+    local count = #entries
+    local noun = byRule and "rule" or "message"
+    local suffix = count == 1 and noun or noun .. "s"
     local summary
     if status == "unconfirmed" then
         summary = "Run stopped. Send not confirmed."
     elseif status == "running" then
-        summary = #plan > 0 and ("%d %s remaining"):format(#plan, suffix) or "Checking bags for more matches."
+        summary = count > 0 and ("%d %s remaining"):format(count, suffix) or "Checking bags for more matches."
     else
-        summary = #plan > 0 and ("%d %s ready"):format(#plan, suffix) or "No bag items match enabled Mail rules."
+        summary = count > 0 and ("%d %s ready"):format(count, suffix) or "No bag items match enabled Mail rules."
     end
     panel.planSummary:SetText(summary)
     if warning then panel.ruleStatus:SetText(warning) end
 
-    local hint = "Click Process rules on Send. Wild waits for WoW to confirm each message, then checks your bags for more matches."
+    local hint = byRule and "Run one rule to send only its planned items." or "Send one message or select Process rules to send all."
     if Wild.GetSetting("mail.autoSend") == true then
         local automatic = visit.bypassed and "Run on open is skipped for this visit." or "Run on open is enabled."
         hint = automatic .. "\n\n" .. hint
@@ -131,30 +192,34 @@ function Wild.UpdateMailRulePlan(warning)
 
     local rows, content = panel.planRows, panel.planContent
     local height = 0
-    for index, batch in ipairs(plan) do
+    for index, entry in ipairs(entries) do
         local row = rows[index]
         if not row then
-            row = CreateText(content, "GameFontHighlightSmall")
-            row:SetWidth(content:GetWidth())
-            row:SetWordWrap(true)
+            row = CreatePlanRow(content)
             rows[index] = row
         end
-        row:SetText(FormatPlannedMail(index, batch))
+        row.label:SetText(byRule and FormatPlannedRule(entry) or FormatPlannedMail(index, entry))
+        if status then
+            row.send.choice = nil
+        elseif byRule then
+            row.send.choice = { run = Wild.RunMailRule, number = entry.index, reviewed = entry.messages }
+            row.send:SetText(("Run rule %d"):format(entry.index))
+        else
+            row.send.choice = { run = Wild.RunMailMessage, number = index, reviewed = entry }
+            row.send:SetText(("Send mail %d"):format(index))
+        end
+        row.send:SetShown(status == nil)
+        row:SetHeight(math.ceil(row.label:GetStringHeight()) + (status and 0 or 25))
         row:SetPoint("TOPLEFT", 0, -height)
         row:Show()
-        height = height + math.ceil(row:GetStringHeight()) + 10
+        height = height + row:GetHeight() + 10
     end
-    for index = #plan + 1, #rows do rows[index]:Hide() end
+    for index = #entries + 1, #rows do
+        rows[index].send.choice = nil
+        rows[index]:Hide()
+    end
     content:SetHeight(math.max(1, height))
     ClampPlanScroll(panel.planScroll)
-end
-
-local function CreateButton(parent, width, text, callback)
-    local button = CreateFrame("Button", nil, parent, "UIPanelButtonTemplate")
-    button:SetSize(width, 22)
-    button:SetText(text)
-    button:SetScript("OnClick", callback)
-    return button
 end
 
 local function SetInboxTooltip(owner, message, slot)
@@ -583,6 +648,7 @@ local function CreateSendActions()
         local _, message = Wild.RunMailIntents(reviewed)
         panel.ruleStatus:SetText(message or RULE_INSTRUCTIONS)
     end)
+    panel.processRules = process
     process:SetPoint("BOTTOMLEFT")
     process:SetScript("OnMouseDown", function(self) self.reviewedPlan = panel.rulePlan end)
     process:SetScript("OnHide", function(self) self.reviewedPlan = nil end)
@@ -729,9 +795,11 @@ end
 
 local function CreateMailRulePlan()
     local sidebar = CreateFrame("Frame", nil, panel, "BackdropTemplate")
-    sidebar:SetPoint("TOPLEFT", 8, -PAGE_TOP)
-    sidebar:SetPoint("BOTTOMLEFT", 8, 8)
+    sidebar:SetPoint("TOPRIGHT", -8, -PAGE_TOP)
+    sidebar:SetPoint("BOTTOMRIGHT", -8, 8)
     sidebar:SetWidth(PLAN_WIDTH - 12)
+    sidebar:Hide()
+    panel.planPane = sidebar
     sidebar:SetBackdrop({
         bgFile = "Interface\\Buttons\\WHITE8X8", edgeFile = "Interface\\Buttons\\WHITE8X8", edgeSize = 1,
     })
@@ -740,9 +808,18 @@ local function CreateMailRulePlan()
     local title = CreateText(sidebar, "GameFontNormal")
     title:SetPoint("TOPLEFT", PLAN_INSET, -PLAN_INSET)
     title:SetText("Outgoing plan")
+    local function ShowByRule(byRule)
+        panel.showPlanByRule = byRule
+        panel.planScroll:SetVerticalScroll(0)
+        Wild.UpdateMailRulePlan()
+    end
+    panel.planByMail = CreateButton(sidebar, 80, "By mail", function() ShowByRule(false) end)
+    panel.planByMail:SetPoint("TOPLEFT", PLAN_INSET, -28)
+    panel.planByRule = CreateButton(sidebar, 80, "By rule", function() ShowByRule(true) end)
+    panel.planByRule:SetPoint("LEFT", panel.planByMail, "RIGHT", 5, 0)
     panel.planSummary = CreateText(sidebar, "GameFontHighlightSmall")
-    panel.planSummary:SetPoint("TOPLEFT", PLAN_INSET, -29)
-    panel.planSummary:SetPoint("TOPRIGHT", -PLAN_INSET, -29)
+    panel.planSummary:SetPoint("TOPLEFT", PLAN_INSET, -58)
+    panel.planSummary:SetPoint("TOPRIGHT", -PLAN_INSET, -58)
     panel.planHint = CreateText(sidebar, "GameFontHighlightSmall")
     panel.planHint:SetPoint("BOTTOMLEFT", PLAN_INSET, PLAN_INSET)
     panel.planHint:SetPoint("BOTTOMRIGHT", -PLAN_INSET, PLAN_INSET)
@@ -757,9 +834,21 @@ local function CreateMailRulePlan()
 end
 
 local function ResizePanel(window, width, height)
-    ResizeGrid(window, width - PLAN_WIDTH, height)
+    ResizeGrid(window, width - window.planWidth, height)
     window.planScroll:SetHeight(height - PAGE_TOP - 8 - PLAN_TOP - PLAN_BOTTOM)
     ClampPlanScroll(window.planScroll)
+end
+
+local function SetSendLayout(window, show)
+    local planWidth = show and PLAN_WIDTH or 0
+    if window.planWidth == planWidth then return end
+    FinishResize(window)
+    local width = window:GetWidth() - window.planWidth + planWidth
+    window.planWidth = planWidth
+    window.content:SetPoint("BOTTOMRIGHT", -planWidth, 0)
+    window.planPane:SetShown(show)
+    window:SetResizeBounds(window.minContentWidth + planWidth, window.minPageHeight)
+    window:SetWidth(width)
 end
 
 local function CreatePanel()
@@ -771,9 +860,10 @@ local function CreatePanel()
     local nativeWidth, nativeHeight = MailFrame:GetWidth(), MailFrame:GetHeight()
     local minWidth = math.max(460, math.max(nativeWidth, OpenMailFrame:GetWidth()) + 76)
     local minHeight = PAGE_TOP + math.max(nativeHeight, OpenMailFrame:GetHeight()) + PAGE_FOOTER
-    panel:SetSize(math.max(PANEL_WIDTH, minWidth) + PLAN_WIDTH, math.max(PANEL_HEIGHT, minHeight))
+    panel.planWidth, panel.minContentWidth, panel.minPageHeight = 0, minWidth, minHeight
+    panel:SetSize(math.max(PANEL_WIDTH, minWidth), math.max(PANEL_HEIGHT, minHeight))
     panel:SetResizable(true)
-    panel:SetResizeBounds(minWidth + PLAN_WIDTH, minHeight)
+    panel:SetResizeBounds(minWidth, minHeight)
     panel:SetDontSavePosition(true)
     panel:SetClampedToScreen(true)
     panel:EnableMouse(true)
@@ -797,7 +887,7 @@ local function CreatePanel()
     close:SetScript("OnClick", function() HideUIPanel(MailFrame) end)
 
     panel.content = CreateFrame("Frame", nil, panel)
-    panel.content:SetPoint("TOPLEFT", PLAN_WIDTH, 0)
+    panel.content:SetPoint("TOPLEFT")
     panel.content:SetPoint("BOTTOMRIGHT")
     panel.tabs = {}
     for index, page in ipairs({ "List", "Items", "Send" }) do
@@ -870,8 +960,13 @@ local function ShowPage(page)
     local showItems = page == "Items"
     local wasShowingItems = panel.items:IsShown()
     panel.items:SetShown(showItems)
-    panel.sendActions:SetShown(page == "Send")
-    if page == "Send" then Inbox.Cancel("Switched to Send. Stopped the bulk mail action.") end
+    local showSend = page == "Send"
+    SetSendLayout(panel, showSend)
+    panel.sendActions:SetShown(showSend)
+    if showSend then
+        Inbox.Cancel("Switched to Send. Stopped the bulk mail action.")
+        Wild.UpdateMailRulePlan()
+    end
     for name, tab in pairs(panel.tabs) do
         if name == page then tab:LockHighlight() else tab:UnlockHighlight() end
     end
@@ -916,7 +1011,6 @@ local function MountMailbox()
     visit.inboxBrowserOpened = true
     HideNativeBulkActions()
     RefreshInbox()
-    Wild.UpdateMailRulePlan()
     ShowPage(SendMailFrame:IsShown() and "Send" or OpenMailFrame:IsShown() and "List" or "Items")
 end
 
@@ -935,6 +1029,8 @@ local function RestoreMailbox()
     panel:Hide()
     panel.rulePlan = nil
     panel.planScroll:SetVerticalScroll(0)
+    panel.showPlanByRule = nil
+    SetSendLayout(panel, false)
     panel.items:Hide()
     panel.sendActions:Hide()
     if IsMailboxOpen() and (restricted or (panel.page ~= "Send" and not InboxFrame:IsShown())) then
@@ -1023,10 +1119,14 @@ local function ShowWildMailboxForVisit()
     return true
 end
 
---- Show the outgoing plan without switching tabs or sending mail.
+--- Open Send and show the outgoing plan without sending mail.
 function Wild.ShowMailRulePlan()
     if not ShowWildMailboxForVisit() then return false end
-    Wild.UpdateMailRulePlan()
+    if panel.page == "Send" then
+        Wild.UpdateMailRulePlan()
+    else
+        SelectPage("Send")
+    end
     return true
 end
 
@@ -1119,7 +1219,7 @@ events:SetScript("OnEvent", function(_, event, argument, success)
     elseif event == "ITEM_DATA_LOAD_RESULT" and success then
         if not nativeLayout or not IsMailboxOpen() then return end
         if waitingItems[argument] then RefreshInbox() end
-        if not planItemRefreshPending then
+        if panel.page == "Send" and not planItemRefreshPending then
             planItemRefreshPending = true
             C_Timer.After(0, function()
                 planItemRefreshPending = nil

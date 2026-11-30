@@ -9,9 +9,12 @@ local ADDON_NAME, Wild = ...
 
 local MAX_ATTACHMENTS = ATTACHMENTS_MAX_SEND or 12
 local MAX_MAIL_PASSES = 50
+local PLAN_CHANGED = "Mail plan changed. Review it before sending."
 local mailQueue = {}
 local isSending = false
 local automaticSend = false
+local sendOnlySelection = false
+local selectionChanged = false
 local mailPassNum = 0
 local mailTotalSent = 0
 local mailSummaryCount = 0
@@ -31,6 +34,15 @@ end
 
 local function RefreshMailRulePlan(warning)
     if Wild.UpdateMailRulePlan then Wild.UpdateMailRulePlan(warning) end
+end
+
+function Wild.OnMailPlanSettingsChanged(key)
+    if not key or key == "intents" or key == "actors" or key == "includeReagentBag" then
+        selectionChanged = sendOnlySelection
+    elseif key ~= "mail" and key ~= "mail.autoSend" then
+        return
+    end
+    RefreshMailRulePlan()
 end
 
 local function ScheduleAutoGold()
@@ -129,6 +141,7 @@ local function StopMailQueue(warning, keepPending, reason)
     waitingForBags = false
     isSending = false
     automaticSend = false
+    sendOnlySelection, selectionChanged = false, false
     mailGeneration = mailGeneration + 1
     RefreshMailRulePlan(warning)
     ScheduleAutoGold()
@@ -151,6 +164,16 @@ local function IsSoulbound(bag, slot, info)
     return not C_Item.IsItemBindToAccount(source) or C_Item.IsItemBindToAccountUntilEquip(source)
 end
 
+local function AppendMailBatches(queue, recipient, items)
+    for first = 1, #items, MAX_ATTACHMENTS do
+        local batch = {}
+        for index = first, math.min(first + MAX_ATTACHMENTS - 1, #items) do
+            batch[#batch + 1] = items[index]
+        end
+        queue[#queue + 1] = { recipient = recipient, items = batch }
+    end
+end
+
 local function BuildMailQueue()
     if not Wild.db or not Wild.db.intents then return {} end
 
@@ -158,7 +181,7 @@ local function BuildMailQueue()
     local byRecipient, recipients = {}, {}
     local seen = {}
 
-    for _, intent in ipairs(Wild.db.intents) do
+    for ruleIndex, intent in ipairs(Wild.db.intents) do
         if intent.enabled ~= false and intent.action == "mail" and Wild.ValidateIntent(intent) and Wild.IntentMatchesActor(intent) then
             if not charCtx then charCtx, bags = Wild.BuildCharContext(), Wild.GetPlayerBags() end
             local recipient = intent.recipient
@@ -193,6 +216,7 @@ local function BuildMailQueue()
                                 seen[slotKey] = true
                                 table.insert(byRecipient[recipient], {
                                     bag = bag, slot = slot, count = stackCount, link = info.hyperlink, itemID = info.itemID,
+                                    ruleIndex = ruleIndex,
                                 })
                                 sent = sent + stackCount
                             end
@@ -206,16 +230,30 @@ local function BuildMailQueue()
 
     local queue = {}
     for _, recipient in ipairs(recipients) do
-        local items = byRecipient[recipient]
-        for i = 1, #items, MAX_ATTACHMENTS do
-            local batch = {}
-            for j = i, math.min(i + MAX_ATTACHMENTS - 1, #items) do
-                table.insert(batch, items[j])
-            end
-            table.insert(queue, { recipient = recipient, items = batch })
-        end
+        AppendMailBatches(queue, recipient, byRecipient[recipient])
     end
     return queue
+end
+
+local function GroupMailPlanByRule(plan)
+    local rules, byIndex = {}, {}
+    for _, batch in ipairs(plan) do
+        for _, item in ipairs(batch.items) do
+            local index = item.ruleIndex
+            local rule = byIndex[index]
+            if not rule then
+                rule = { index = index, recipient = batch.recipient, items = {}, messages = {} }
+                byIndex[index] = rule
+                rules[#rules + 1] = rule
+            end
+            rule.items[#rule.items + 1] = item
+        end
+    end
+    table.sort(rules, function(left, right) return left.index < right.index end)
+    for _, rule in ipairs(rules) do
+        AppendMailBatches(rule.messages, rule.recipient, rule.items)
+    end
+    return rules
 end
 
 local function CopyPlannedMail(batch, pending)
@@ -223,14 +261,18 @@ local function CopyPlannedMail(batch, pending)
     for index, item in ipairs(batch.items) do
         items[index] = {
             bag = item.bag, slot = item.slot, itemID = item.itemID, link = item.link, count = item.count,
+            ruleIndex = item.ruleIndex,
         }
     end
     return { recipient = batch.recipient, items = items, pending = pending }
 end
 
---- Return a snapshot of the next pass or the remaining work of an active run.
+--- Return the next messages, run status, and (when idle) the same items grouped by rule.
 function Wild.GetMailRulePlan()
-    if not Wild.IsMailSendBusy() then return BuildMailQueue() end
+    if not Wild.IsMailSendBusy() then
+        local plan = BuildMailQueue()
+        return plan, nil, GroupMailPlanByRule(plan)
+    end
 
     local plan = {}
     if pendingMail then plan[1] = CopyPlannedMail(pendingMail, true) end
@@ -241,23 +283,39 @@ function Wild.GetMailRulePlan()
 end
 
 local function SameMailPlan(reviewed, current)
-    if #reviewed ~= #current then return false end
+    if type(reviewed) ~= "table" or #reviewed ~= #current then return false end
     for index, batch in ipairs(current) do
         local previous = reviewed[index]
-        if previous.recipient ~= batch.recipient or #previous.items ~= #batch.items then return false end
+        if type(previous) ~= "table" or previous.recipient ~= batch.recipient
+            or type(previous.items) ~= "table" or #previous.items ~= #batch.items then return false end
         for itemIndex, item in ipairs(batch.items) do
             local old = previous.items[itemIndex]
-            if old.bag ~= item.bag or old.slot ~= item.slot or old.itemID ~= item.itemID
-                or old.link ~= item.link or old.count ~= item.count then return false end
+            if type(old) ~= "table" or old.bag ~= item.bag or old.slot ~= item.slot or old.itemID ~= item.itemID
+                or old.link ~= item.link or old.count ~= item.count or old.ruleIndex ~= item.ruleIndex then return false end
         end
     end
     return true
+end
+
+local function GetPlannedAttachment(item)
+    local info = C_Container.GetContainerItemInfo(item.bag, item.slot)
+    if not info or info.itemID ~= item.itemID or info.hyperlink ~= item.link
+        or (sendOnlySelection and (info.stackCount or 1) ~= item.count) then
+        return nil, "slot_changed"
+    end
+    if info.isLocked then return nil, "item_locked" end
+    if IsSoulbound(item.bag, item.slot, info) then return nil, "item_soulbound" end
+    return info
 end
 
 local function ProcessNextMail()
     if not isSending or pendingMail or #mailQueue == 0 then return end
     if automaticSend and Wild.GetSetting("mail.autoSend") ~= true then
         StopMailQueue()
+        return
+    end
+    if selectionChanged then
+        StopMailQueue(PLAN_CHANGED, false, "mail_plan_changed")
         return
     end
     local blocked, reason = GetSendBlock()
@@ -274,32 +332,38 @@ local function ProcessNextMail()
     local recipient = entry.recipient
     local items = entry.items
 
+    if sendOnlySelection then
+        for _, item in ipairs(items) do
+            if not GetPlannedAttachment(item) then
+                StopMailQueue(PLAN_CHANGED, false, "mail_plan_changed")
+                return
+            end
+        end
+    end
+
     local attached = 0
     local confirmedItems = {}
     local count = 0
     bagsUpdated = false
     for _, item in ipairs(items) do
-        local info = C_Container.GetContainerItemInfo(item.bag, item.slot)
-        local skipReason
-        if not info or info.itemID ~= item.itemID or info.hyperlink ~= item.link then
-            skipReason = "slot_changed"
-        elseif info.isLocked then
-            skipReason = "item_locked"
-        elseif IsSoulbound(item.bag, item.slot, info) then
-            skipReason = "item_soulbound"
-        end
+        local info, skipReason = GetPlannedAttachment(item)
 
         if skipReason then
             Wild.LogUnconfirmedItemActions("Mail", "mail", { entries = { item } }, {
                 source = "bags", target = recipient, recipient = recipient, status = "skipped", reason = skipReason,
             })
+            if sendOnlySelection then
+                StopMailQueue("Mail plan changed. Check the prepared mail before sending.", false, "mail_plan_changed")
+                return
+            end
         else
             C_Container.PickupContainerItem(item.bag, item.slot)
             ClickSendMailItemButton(attached + 1)
             local _, itemID, _, stackCount = GetSendMailItem(attached + 1)
             local link = GetSendMailItemLink(attached + 1)
             if itemID ~= info.itemID or not stackCount or stackCount <= 0 or GetCursorInfo()
-                or (link and info.hyperlink and link ~= info.hyperlink) then
+                or (link and info.hyperlink and link ~= info.hyperlink)
+                or (sendOnlySelection and stackCount ~= item.count) then
                 ClearCursor()
                 local context = { source = "bags", target = recipient, recipient = recipient, reason = "attachment_not_confirmed" }
                 Wild.LogUnconfirmedItemActions("Mail", "mail", { entries = { item } }, context)
@@ -359,6 +423,9 @@ local function OnMailSendComplete()
         local passDelay = Wild.db.advanced.passDelay
         if passDelay and passDelay > batchDelay then batchDelay = passDelay end
         ScheduleMailStep(batchDelay, ProcessNextMail)
+    elseif sendOnlySelection then
+        PrintMailSummary(true)
+        StopMailQueue()
     else
         waitingForBags = true
         if bagsUpdated then
@@ -388,17 +455,34 @@ RescanMailQueue = function()
     end
 end
 
-local function StartMailSend(automatic, reviewed)
+local function SelectMailQueue(queue, scope, number)
+    if scope == "message" then
+        return queue[number] and { queue[number] } or {}
+    end
+    if scope == "rule" then
+        for _, rule in ipairs(GroupMailPlanByRule(queue)) do
+            if rule.index == number then return rule.messages end
+        end
+        return {}
+    end
+    return queue
+end
+
+local function StartMailSend(automatic, reviewed, scope, number)
     if isSending then return false, "Mail rules are already running.", "already_running" end
     if pendingMail then return false, "Wait for WoW to confirm the previous rule send.", "send_unconfirmed" end
     local blocked, reason = GetSendBlock()
     if blocked and not automatic then return false, blocked, reason end
-    local queue = BuildMailQueue()
+    local queue = SelectMailQueue(BuildMailQueue(), scope, number)
     if reviewed and not SameMailPlan(reviewed, queue) then
         RefreshMailRulePlan()
-        return false, "Mail plan changed. Review it before running the rules again.", "mail_plan_changed"
+        return false, PLAN_CHANGED, "mail_plan_changed"
     end
-    if #queue == 0 then return false, "No bag items match enabled Mail rules.", "no_matches" end
+    if #queue == 0 then
+        if scope == "message" then return false, "That message is not in the current mail plan.", "mail_not_planned" end
+        if scope == "rule" then return false, "That rule has no items in the current mail plan.", "mail_not_planned" end
+        return false, "No bag items match enabled Mail rules.", "no_matches"
+    end
     if blocked then
         Wild.Warn("Mail", blocked, { action = "mail", status = "stopped", reason = reason })
         return false, blocked, reason
@@ -406,16 +490,19 @@ local function StartMailSend(automatic, reviewed)
     mailQueue = queue
     isSending = true
     automaticSend = automatic
+    sendOnlySelection = scope ~= nil
     mailGeneration = mailGeneration + 1
     mailPassNum = 1
     mailTotalSent = 0
     mailSummaryCount = 0
     bagsUpdated = false
-    rescanFrame:RegisterEvent("BAG_UPDATE_DELAYED")
-    rescanFrame:SetScript("OnEvent", function()
-        bagsUpdated = true
-        if waitingForBags then RescanMailQueue() end
-    end)
+    if not sendOnlySelection then
+        rescanFrame:RegisterEvent("BAG_UPDATE_DELAYED")
+        rescanFrame:SetScript("OnEvent", function()
+            bagsUpdated = true
+            if waitingForBags then RescanMailQueue() end
+        end)
+    end
     ScheduleMailStep(Wild.db.advanced.mailBatchDelay, ProcessNextMail)
     return true
 end
@@ -423,6 +510,22 @@ end
 --- Start the send queue, optionally requiring it to match a prior GetMailRulePlan snapshot.
 function Wild.RunMailIntents(reviewed)
     return StartMailSend(false, reviewed)
+end
+
+local function IsPositiveIndex(number)
+    return type(number) == "number" and number >= 1 and number % 1 == 0
+end
+
+--- Send one message by its plan number, optionally requiring the reviewed message to match.
+function Wild.RunMailMessage(number, reviewed)
+    if not IsPositiveIndex(number) then return false, "Enter a positive mail plan number.", "invalid_mail_index" end
+    return StartMailSend(false, reviewed and { reviewed }, "message", number)
+end
+
+--- Send only the items assigned to one saved rule in the current plan.
+function Wild.RunMailRule(number, reviewed)
+    if not IsPositiveIndex(number) then return false, "Enter a positive Mail rule number.", "invalid_rule_index" end
+    return StartMailSend(false, reviewed, "rule", number)
 end
 
 -- ============================================================

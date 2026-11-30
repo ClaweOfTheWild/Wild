@@ -86,16 +86,25 @@ delete a letter if WoW has already removed it. If a slot opens and more mail
 is not yet loaded, a manual run waits for the native inbox to refill. The
 wait is bounded. Automatic collection can use later inbox updates.
 
-The Process rules button, the run command, and the automatic open handler
-start the same queue. It selects items through the intent engine, uses the
-native composer and Send button, and leaves confirmations to the player.
-The left pane uses the same queue builder as a send and displays batches in
-the order that their recipient first appears in the applicable rules. Before
-the button starts a run, Wild compares the displayed plan with a fresh bag
-scan. If it differs, the pane shows the new plan without starting a send.
-During a run the pane shows the pending message and remaining queue. Updates
-do not change the active queue. The send queue checks the bags again for
-more matches after each pass.
+The outgoing pane is visible on **Send** only. It expands the window to the
+right without changing the composer area. Returning to **List** or **Items**
+removes that width. A resize on either layout changes the shared body width.
+The preview command selects **Send** without requesting a send.
+
+The **Process rules** button, the run command, and the automatic open handler
+start the same full run. **By mail** shows those batches in send order.
+The planner records the rule that claims each stack. **By rule** groups
+those assigned stacks without changing rule priority or the full run's
+recipient batches. Before a button starts a run, Wild compares the reviewed
+scope with a fresh scan. It also checks the selected batch's stack
+identities and quantities before pickup. Changes to the rule, actor, or
+reagent bag settings stop further batches in a selected run. Sending a
+message or rule processes only the reviewed scope. Only a full run checks
+the bags again for more matches after each pass.
+
+The queue uses the native composer and Send button. During a run, the pane
+shows the pending message and remaining queue. Updates do not change the
+active queue.
 
 The queue checks the draft, cursor, and mail command state before each batch. After
 preparing the draft, it checks for a native mail lock again and runs WoW's
@@ -115,7 +124,9 @@ Run the mailbox, native settings, and intent logging fixtures with Lua 5.1.
 They simulate the WoW API to check the window lifecycle, selective pickup,
 settings and command parity, draft protection, and mail acknowledgments.
 The mailbox fixture keeps the same show callback that WoW registers and
-checks both orders of the native open and Wild's mail event.
+checks both orders of the native open and Wild's mail event. It checks that
+receiving tabs stay narrow and that a single message or rule does not send
+the rest of the plan.
 
 For a live check on Retail and Forever, use a test character with two unread
 letters. Include a bag of known capacity, a stack of another item, and money
@@ -150,11 +161,14 @@ the letter with no remaining contents is deleted. Repeat with **Collect
 only gold on open** to check automatic collection.
 
 Use two Mail rules for different low-value test stacks and approved test
-recipients. Check that opening the mailbox shows the plan on the left without
-sending anything by default. Change a stack count and check that the plan
-updates. Select **Process rules** once. Check that each recipient gets the
-correct stack without a separate **Send** click. Repeat with **Run Mail rules
-on open** enabled. Verify that the bypass key prevents the automatic send
+recipients. Check that **List** and **Items** are narrower than **Send** and
+do not show the plan. Select **Send** and change a stack count. Check that
+the plan updates without sending anything. In **By mail**, send one planned
+message and check that the other stacks remain in the bags. Refill the bags
+and set both rules to the same recipient. In **By rule**, run one rule and
+check that only its stacks are sent. Refill again and select **Process
+rules** once to send both rules' stacks. Repeat with **Run Mail rules on
+open** enabled. Verify that the bypass key prevents the automatic send
 while a manual run still works.
 
 ## Client contracts

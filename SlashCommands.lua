@@ -239,8 +239,10 @@ RegisterCommand("mail", {
     { "collectgold", "Collect only gold from all loaded mail at an open inbox." },
     { "deletegoldmail [on|off]", "Show or set whether gold-only collection deletes letters it empties, including their text." },
     { "gold [on|off]", "Show or set whether opening a mailbox collects only gold." },
-    { "preview", "Show the outgoing Mail rule plan at an open mailbox without sending." },
+    { "preview", "Open the Send tab and show the outgoing plan without sending." },
     { "run", "Run Mail rules at an open mailbox. Finish or clear the draft first." },
+    { "run message <number>", "Send one message by its number in the current outgoing plan. Finish or clear the draft first." },
+    { "run rule <number>", "Send only the items assigned to the numbered Mail rule in the current plan. Finish or clear the draft first." },
 }, function(args)
     local action = args[1] and args[1]:lower()
     if action == "autosend" and #args <= 2 then
@@ -255,10 +257,15 @@ RegisterCommand("mail", {
     elseif action == "preview" and #args == 1 then
         Wild.ShowMailRulePlan()
         return
-    elseif action == "run" and #args == 1 then
-        local started, message, reason = Wild.RunMailIntents()
-        if not started and reason ~= "no_matches" then PrintWarn(message) end
-        return
+    elseif action == "run" then
+        local scope = #args == 3 and args[2]:lower()
+        local run = #args == 1 and Wild.RunMailIntents
+            or scope == "message" and Wild.RunMailMessage or scope == "rule" and Wild.RunMailRule
+        if run then
+            local started, message, reason = run(tonumber(args[3]))
+            if not started and reason ~= "no_matches" then PrintWarn(message) end
+            return
+        end
     elseif #args <= 1 and HandleGenericFeature("mail", args) then
         return
     end

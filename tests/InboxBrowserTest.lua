@@ -804,18 +804,35 @@ for _, forever in ipairs({ false, true }) do
     for slot = 1, 13 do state.bags[slot] = BagItem(700, "Wax", 4) end
     state.bags[14] = BagItem(701, "Honey Cake", 2)
     mail.open(forever)
-    assert(mail.hasText("Outgoing plan") and mail.hasText("3 messages ready"), "The plan is visible when Items opens")
-    assert(mail.hasText("1. To: Zane-Realm") and mail.hasText("48 x Wax"))
-    assert(mail.hasText("2. To: Zane-Realm") and mail.hasText("4 x Wax"))
-    assert(mail.hasText("3. To: Alt Family-Realm") and mail.hasText("2 x Honey Cake"))
-    assert(mail.hasText("Click Process rules on Send"))
-    assert(mail.findIcon(100), "The outgoing plan does not replace the inbox grid")
+    local window = mail.resizeHandle():GetParent()
+    local receiveWidth = window:GetWidth()
+    assert(not mail.hasText("Outgoing plan") and mail.findIcon(100), "Items only shows incoming mail")
+    assert(mail.button("List")):Click()
+    Equal(window:GetWidth(), receiveWidth)
+    assert(not mail.hasText("Outgoing plan") and mail.env.InboxFrame:IsVisible(), "List only shows incoming mail")
     mail.advance()
     Equal(#state.sent, 0)
     Equal(next(state.attached), nil)
 
     assert(mail.button("Send")):Click()
-    assert(mail.hasText("3. To: Alt Family-Realm"), "The plan stays visible on Send")
+    assert(window:GetWidth() > receiveWidth, "Only Send has space for the plan")
+    local sidebarWidth = window:GetWidth() - receiveWidth
+    assert(mail.hasText("Outgoing plan") and mail.hasText("3 messages ready"))
+    assert(mail.hasText("1. To: Zane-Realm") and mail.hasText("48 x Wax"))
+    assert(mail.hasText("2. To: Zane-Realm") and mail.hasText("4 x Wax"))
+    assert(mail.hasText("3. To: Alt Family-Realm") and mail.hasText("2 x Honey Cake"))
+    assert(mail.button("Items")):Click()
+    Equal(window:GetWidth(), receiveWidth)
+    assert(not mail.hasText("Outgoing plan") and mail.findIcon(100))
+    assert(mail.button("Send")):Click()
+    local grip = mail.resizeHandle()
+    grip.scripts.OnMouseDown(grip, "LeftButton")
+    window:DragSize(receiveWidth + sidebarWidth + 40, window:GetHeight())
+    grip.scripts.OnMouseUp(grip, "LeftButton")
+    assert(mail.button("List")):Click()
+    Equal(window:GetWidth(), receiveWidth + 40)
+    assert(mail.button("Send")):Click()
+    Equal(window:GetWidth(), receiveWidth + sidebarWidth + 40)
     assert(mail.button("Process rules")):Click()
     local recipients = { "Zane-Realm", "Zane-Realm", "Alt Family-Realm" }
     local attachmentCounts = { 12, 1, 1 }
@@ -842,8 +859,7 @@ do
     mail.open()
     assert(not mail.hasText("Outgoing plan"), "Wild does not change the standard mailbox by default")
     mail.command("mail preview")
-    assert(mail.hasText("2 x Wax"), "The preview command opens the plan without sending")
-    assert(mail.button("Send")):Click()
+    assert(mail.env.SendMailFrame:IsVisible() and mail.hasText("2 x Wax"), "Preview opens Send without sending")
     local process = assert(mail.button("Process rules"))
     process:Press()
     mail.state.bags[1].stackCount = 5
@@ -867,6 +883,123 @@ do
     mail.advance()
     Equal(mail.state.sent[1].recipient, "Other-Realm")
     Equal(mail.state.sent[1].items[1].stackCount, 5)
+end
+
+do
+    local mail = NewMailbox()
+    local bags = mail.state.bags
+    for slot = 1, 13 do bags[slot] = BagItem(700, "Wax", slot) end
+    bags[14] = BagItem(701, "Honey Cake", 2)
+    mail.wild.db.intents = { MailRule("Alt-Realm", 700), MailRule("Other-Realm", 701) }
+    mail.open()
+    mail.command("mail preview")
+    assert(mail.button("Send mail 2")):Click()
+    mail.advance()
+    Equal(#mail.state.sent, 1)
+    Equal(mail.state.sent[1].recipient, "Alt-Realm")
+    Equal(#mail.state.sent[1].items, 1)
+    Equal(mail.state.sent[1].items[1].stackCount, 13)
+    assert(bags[1] and bags[12] and bags[14], "The other messages' items remain in the bags")
+    mail.fire("MAIL_SEND_SUCCESS")
+    mail.fire("BAG_UPDATE_DELAYED")
+    mail.advance()
+    Equal(#mail.state.sent, 1)
+end
+
+do
+    local mail = NewMailbox()
+    local rule = MailRule("Alt-Realm", 700)
+    mail.wild.db.intents = { rule }
+    mail.state.bags[1] = BagItem(700, "Wax", 2)
+    mail.open()
+    mail.command("mail preview")
+    assert(mail.button("Send mail 1")):Click()
+    rule.recipient = "Other-Realm"
+    mail.wild.NotifySettingsChanged("intents")
+    mail.advance()
+    Equal(#mail.state.sent, 0)
+    Equal(next(mail.state.attached), nil)
+    assert(mail.hasText("Mail plan changed") and mail.hasText("To: Other-Realm"))
+end
+
+do
+    local mail = NewMailbox({ mail = { showInboxBrowser = true } }, true)
+    local bags = mail.state.bags
+    bags[1] = BagItem(700, "Wax", 4)
+    for slot = 2, 14 do bags[slot] = BagItem(701, "Honey Cake", 2) end
+    bags[15] = BagItem(702, "Silk", 3)
+    mail.wild.db.intents = {
+        MailRule("Alt Family-Realm", 700), MailRule("Alt Family-Realm", 701), MailRule("Other-Realm", 702),
+    }
+    mail.open()
+    assert(mail.button("Send")):Click()
+    assert(mail.button("By rule")):Click()
+    assert(mail.hasText("3 rules ready"))
+    assert(mail.hasText("Rule 2: Alt Family-Realm") and mail.hasText("26 x Honey Cake"))
+    assert(mail.button("Run rule 2")):Click()
+    for index = 1, 2 do
+        mail.advance()
+        Equal(#mail.state.sent, index)
+        local batch = mail.state.sent[index]
+        Equal(batch.recipient, "Alt Family-Realm")
+        Equal(#batch.items, index == 1 and 12 or 1)
+        for _, item in ipairs(batch.items) do Equal(item.itemID, 701) end
+        mail.fire("MAIL_SEND_SUCCESS")
+        if index == 1 then
+            bags[16] = BagItem(701, "Honey Cake", 8)
+            mail.fire("BAG_UPDATE_DELAYED")
+        end
+    end
+    mail.fire("BAG_UPDATE_DELAYED")
+    mail.advance()
+    Equal(#mail.state.sent, 2)
+    assert(bags[1] and bags[15], "Rules for the same and other recipients are both left alone")
+    assert(bags[16], "Items added after review are not sent")
+    mail.command("mail run rule 3")
+    mail.advance()
+    Equal(mail.state.sent[3].recipient, "Other-Realm")
+    Equal(mail.state.sent[3].items[1].itemID, 702)
+end
+
+do
+    local mail = NewMailbox()
+    mail.wild.db.intents = { MailRule("Alt-Realm", 700) }
+    mail.state.bags[1] = BagItem(700, "Wax", 2)
+    mail.open()
+    mail.command("mail preview")
+    local send = assert(mail.button("Send mail 1"))
+    send:Press()
+    assert(mail.button("Items")):Click()
+    assert(mail.button("Send")):Click()
+    send:Release()
+    mail.advance()
+    Equal(#mail.state.sent, 0, "A press cannot carry across mailbox tabs")
+
+    send:Press()
+    mail.state.bags[1].stackCount = 5
+    mail.fire("BAG_UPDATE_DELAYED")
+    send:Release()
+    mail.advance()
+    Equal(#mail.state.sent, 0)
+    assert(mail.hasText("Mail plan changed"))
+
+    assert(mail.button("Send mail 1")):Click()
+    mail.state.bags[1].stackCount = 7
+    mail.advance()
+    Equal(#mail.state.sent, 0)
+    Equal(next(mail.state.attached), nil)
+    assert(mail.hasText("Mail plan changed"))
+
+    mail.env.SendMailNameEditBox:SetText("Draft-Realm")
+    mail.command("mail run message 1")
+    mail.advance()
+    Equal(#mail.state.sent, 0)
+    Equal(mail.env.SendMailNameEditBox:GetText(), "Draft-Realm")
+    mail.env.SendMailNameEditBox:SetText("")
+    mail.command("mail run message 1")
+    mail.advance()
+    Equal(#mail.state.sent, 1)
+    Equal(mail.state.sent[1].items[1].stackCount, 7)
 end
 
 for _, forever in ipairs({ false, true }) do
