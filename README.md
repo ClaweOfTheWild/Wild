@@ -391,6 +391,32 @@ and checks your bags before it selects another batch. If the game closes the
 dialog, talk to the officer again. Hold the quest pause key (Shift by default)
 to talk without quest automation.
 
+### Roll on Corruptor's Scourgestones
+
+In Forever, **Wild > Loot > Auto-roll on Corruptor's Scourgestones** is on by default.
+When the game offers a group loot roll for a [Corruptor's Scourgestone](https://www.wowhead.com/classic/item=12843/corruptors-scourgestone),
+Wild rolls Need below Exalted with Argent Dawn and Greed at Exalted. If Wild cannot
+read your standing or the required choice is not available, choose manually.
+
+To accept the bind-on-pickup prompt for Need rolls that Wild starts, select
+**Auto-confirm Scourgestone Need rolls** on the Loot page or enter
+`/wild scourgeconfirm on`. This option is off by default and covers only those
+automatic Need rolls. For other rolls, see [Confirm loot roll binding prompts](#confirm-loot-roll-binding-prompts).
+
+To roll manually every time, clear the checkbox or enter `/wild scourgeroll off`.
+This setting does not affect other items, Quick Loot, or quest hand-ins.
+
+## Confirm loot roll binding prompts
+
+In Retail and Forever, select **Wild > Loot > Auto-confirm loot roll binding prompts**
+or enter `/wild lootconfirm on`. This option is off by default. It does not choose
+a roll. When WoW asks you to confirm a Need or Greed roll for a bind-on-pickup
+item, Wild clicks the normal confirmation button, even for rolls you choose
+yourself. If you win, the item binds to you.
+
+Wild leaves disabled or protected buttons alone. This option does not confirm
+Disenchant rolls, loot pickup, item deletion, or other popups.
+
 ## Plan a Saltheril's Soiree week
 
 The opt-in Soiree advisor suggests an invitation and Favor allocation toward
@@ -607,6 +633,7 @@ lua tests\ForeverCompatibilityTest.lua
 lua tests\RetailCompatibilityTest.lua
 lua tests\IntentLoggingTest.lua
 lua tests\InboxBrowserTest.lua
+lua tests\LootTest.lua
 lua tests\QuestsTest.lua
 lua tests\SoireePlannerTest.lua
 lua tests\SoireeAdvisorTest.lua
@@ -637,6 +664,8 @@ placement and command list scrolling in both clients.
 Quest fixtures cover the Forever Scourgestone quest IDs, full-batch selection,
 and confirmation order. A live Forever check must confirm whether each
 officer's quest list returns after the reward.
+Loot fixtures cover the Need-to-Greed change at Exalted and the optional
+binding confirmation. A live Forever group roll must verify the native prompt.
 
 ## Sources
 

@@ -633,6 +633,18 @@ local function CreateLootPage()
     }, "Hold this modifier to invert WoW's normal auto-loot behavior.", Wild.SetAutoLootModifier)
     AddCheckbox(category, "lootQuickLoot", "Enable Quick Loot",
         "Speed up looting by taking eligible loot slots immediately.", "loot")
+    AddCheckbox(category, "lootConfirmRolls", "Auto-confirm loot roll binding prompts",
+        "Accept the bind-on-pickup prompt for Need or Greed rolls, including rolls you choose yourself. " ..
+        "If you win, the item binds to you. This does not choose a roll or confirm other popups.", "lootconfirm")
+    if Wild.IsFeatureAvailable("scourgeroll") then
+        local roll = AddCheckbox(category, "lootRollScourgestone", "Auto-roll on Corruptor's Scourgestones",
+            "Roll Need below Exalted with Argent Dawn and Greed at Exalted. " ..
+            "If that choice is not available, roll manually.", "scourgeroll")
+        AddCheckbox(category, "lootConfirmScourgestoneNeed", "Auto-confirm Scourgestone Need rolls",
+            "Accept the binding prompt only when Wild rolls Need on a Corruptor's Scourgestone. " ..
+            "If you win, the item binds to you. This option does not cover manual rolls or Greed rolls.",
+            "scourgeconfirm", nil, roll)
+    end
 end
 
 local function CreateContainersPage()

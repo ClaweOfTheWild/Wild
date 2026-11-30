@@ -43,6 +43,9 @@ local FEATURE_NAMES = {
     repair           = "Auto-Repair",
     loot             = "Quick Loot",
     autoloot         = "Auto-Loot",
+    lootconfirm      = "Loot Roll Binding Confirmation",
+    scourgeroll      = "Corruptor's Scourgestone Auto-Roll",
+    scourgeconfirm   = "Scourgestone Need Confirmation",
     bank             = "Warband Bank",
     bankcharacter    = "Character Bank",
     bankguild        = "Guild Bank",
@@ -142,7 +145,7 @@ RegisterCommand("status", { { "", "Show the client mode and feature states." } }
     -- Ordered list for predictable output
     local order = {
         "lfg", "autoconfirmrole", "autoacceptqueue", "lfgfilters",
-        "circle", "casthistory", "repair", "loot", "autoloot",
+        "circle", "casthistory", "repair", "loot", "autoloot", "lootconfirm", "scourgeroll", "scourgeconfirm",
         "bank", "bankcharacter", "bankguild",
         "reputation", "delve", "tooltip",
         "auctionhouse", "craftingorders", "mail", "mailgold", "maildeletegold", "mailautosend", "inbox",
@@ -818,10 +821,13 @@ RegisterFeatureCommand("durabilityequipped", "Show or set durability overlays on
 RegisterFeatureCommand("durabilitytotal", "Show or set the total durability overlay.")
 RegisterFeatureCommand("inboxkeepunread", "Show or set whether deleting empty mail keeps unread letters.")
 RegisterFeatureCommand("lfgfilters", "Legacy command. LFG Result Filters are not available.")
+RegisterFeatureCommand("lootconfirm", "Show or set automatic confirmation of bind-on-pickup prompts for Need and Greed rolls.")
 RegisterFeatureCommand("mailautosend", "Show or set whether Mail rules run when you open a mailbox.")
 RegisterFeatureCommand("maildeletegold", "Show or set whether gold-only collection deletes letters it empties, including their text.")
 RegisterFeatureCommand("mailgold", "Show or set whether opening a mailbox collects only gold.")
 RegisterFeatureCommand("reputation", "Show or set automatic collapse of reputation headers.", { "rep" })
+RegisterFeatureCommand("scourgeconfirm", "Show or set binding confirmation for Wild's automatic Corruptor's Scourgestone Need rolls. Forever only.")
+RegisterFeatureCommand("scourgeroll", "Show or set Corruptor's Scourgestone rolls: Need below Argent Dawn Exalted, Greed at Exalted. Forever only.")
 RegisterFeatureCommand("speed", "Show or set the movement speed display. Normal running speed is 100 percent.")
 RegisterFeatureCommand("tooltip", "Show or set item tooltip enhancements.")
 

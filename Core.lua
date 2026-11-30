@@ -121,6 +121,9 @@ local defaults = {
     lootQuickLoot = true,
     lootAutoLoot = true,
     lootAutoLootModifier = "SHIFT",
+    lootConfirmRolls = false,
+    lootRollScourgestone = true,
+    lootConfirmScourgestoneNeed = false,
     containers = {
         autoOpenNew = false,
     },
@@ -816,6 +819,9 @@ local FEATURES = {
     repair           = { key = "vendorAutoRepair" },
     loot             = { key = "lootQuickLoot",         onToggle = function(v) Wild.SetQuickLoot(v) end },
     autoloot         = { key = "lootAutoLoot",          onToggle = function(v) Wild.SetAutoLoot(v) end },
+    lootconfirm      = { key = "lootConfirmRolls" },
+    scourgeroll      = { key = "lootRollScourgestone" },
+    scourgeconfirm   = { key = "lootConfirmScourgestoneNeed" },
     bank             = { key = "bankWarband.enabled" },
     bankcharacter    = { key = "bankCharacter.enabled" },
     bankguild        = { key = "bankGuild.enabled" },
@@ -856,6 +862,9 @@ local RETAIL_ONLY_SETTINGS = {
 
 function Wild.IsSettingAvailable(key)
     if type(key) ~= "string" then return false, "A setting key must be a string." end
+    if not Wild.isForever and (key == "lootRollScourgestone" or key == "lootConfirmScourgestoneNeed") then
+        return false, "Corruptor's Scourgestone roll settings are only available in WoW Forever."
+    end
     if Wild.isForever then
         for prefix, label in pairs(RETAIL_ONLY_SETTINGS) do
             if key == prefix or key:sub(1, #prefix + 1) == prefix .. "." then
