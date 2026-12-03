@@ -634,6 +634,9 @@ local function CreateLootPage()
     AddCheckbox(category, "lootQuickLoot", "Enable Quick Loot",
         "Take loot immediately and hide the window during Auto-Loot. " ..
         "The window still opens for manual loot or if loot remains.", "loot")
+    AddCheckbox(category, "lootHideErrors", "Hide Loot Error Text",
+        "Hide loot-only error messages and their sounds. Inventory-full and other general errors still appear.",
+        "hidelooterrors")
     AddCheckbox(category, "lootConfirmRolls", "Auto-confirm loot roll binding prompts",
         "Accept the bind-on-pickup prompt for Need or Greed rolls, including rolls you choose yourself. " ..
         "If you win, the item binds to you. This does not choose a roll or confirm other popups.", "lootconfirm")

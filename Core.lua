@@ -121,6 +121,7 @@ local defaults = {
     lootQuickLoot = true,
     lootAutoLoot = true,
     lootAutoLootModifier = "SHIFT",
+    lootHideErrors = true,
     lootConfirmRolls = false,
     lootRollScourgestone = true,
     lootConfirmScourgestoneNeed = false,
@@ -819,6 +820,7 @@ local FEATURES = {
     repair           = { key = "vendorAutoRepair" },
     loot             = { key = "lootQuickLoot",         onToggle = function(v) Wild.SetQuickLoot(v) end },
     autoloot         = { key = "lootAutoLoot",          onToggle = function(v) Wild.SetAutoLoot(v) end },
+    hidelooterrors   = { key = "lootHideErrors" },
     lootconfirm      = { key = "lootConfirmRolls" },
     scourgeroll      = { key = "lootRollScourgestone" },
     scourgeconfirm   = { key = "lootConfirmScourgestoneNeed" },
@@ -1033,6 +1035,9 @@ end
 
 function Wild.NotifySettingsChanged(key, source)
     if Wild.RefreshNativeSettings then Wild.RefreshNativeSettings(key, source) end
+    if Wild.UpdateLootErrorText and (not key or key == "lootHideErrors") then
+        Wild.UpdateLootErrorText()
+    end
     if Wild.UpdateItemSearchLauncher and (not key or key == "itemSearch" or key:match("^itemSearch%.")) then
         Wild.UpdateItemSearchLauncher()
     end

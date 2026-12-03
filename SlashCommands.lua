@@ -43,6 +43,7 @@ local FEATURE_NAMES = {
     repair           = "Auto-Repair",
     loot             = "Quick Loot",
     autoloot         = "Auto-Loot",
+    hidelooterrors   = "Hide Loot Error Text",
     lootconfirm      = "Loot Roll Binding Confirmation",
     scourgeroll      = "Corruptor's Scourgestone Auto-Roll",
     scourgeconfirm   = "Scourgestone Need Confirmation",
@@ -145,7 +146,7 @@ RegisterCommand("status", { { "", "Show the client mode and feature states." } }
     -- Ordered list for predictable output
     local order = {
         "lfg", "autoconfirmrole", "autoacceptqueue", "lfgfilters",
-        "circle", "casthistory", "repair", "loot", "autoloot", "lootconfirm", "scourgeroll", "scourgeconfirm",
+        "circle", "casthistory", "repair", "loot", "autoloot", "hidelooterrors", "lootconfirm", "scourgeroll", "scourgeconfirm",
         "bank", "bankcharacter", "bankguild",
         "reputation", "delve", "tooltip",
         "auctionhouse", "craftingorders", "mail", "mailgold", "maildeletegold", "mailautosend", "inbox",
@@ -907,6 +908,7 @@ RegisterFeatureCommand("delve", "Show or set automatic selection of the first po
 RegisterFeatureCommand("durabilitybags", "Show or set durability overlays on items in bags.")
 RegisterFeatureCommand("durabilityequipped", "Show or set durability overlays on equipped items.")
 RegisterFeatureCommand("durabilitytotal", "Show or set the total durability overlay.")
+RegisterFeatureCommand("hidelooterrors", "Show or set whether to hide loot-only error messages and their sounds.")
 RegisterFeatureCommand("inboxkeepunread", "Show or set whether deleting empty mail keeps unread letters.")
 RegisterFeatureCommand("lfgfilters", "Legacy command. LFG Result Filters are not available.")
 RegisterFeatureCommand("lootconfirm", "Show or set automatic confirmation of bind-on-pickup prompts for Need and Greed rolls.")

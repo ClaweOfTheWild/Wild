@@ -1235,6 +1235,21 @@ local tests = {
         Wild.HandleSlashCommand("inbox keepunread off")
         Equal(keepUnread:GetValue(), false)
     end },
+    { "the Loot checkbox and slash command share the enabled error text filter", function()
+        for _, mode in ipairs({ "retail", "forever" }) do
+            local Wild, _, _, Setting = NewEnvironment(nil, nil, mode)
+            local hide = Setting("lootHideErrors")
+            Equal(hide.category:GetName(), "Loot")
+            Equal(hide:GetValue(), true)
+            hide:SetValue(false)
+            Equal(Wild.IsFeatureEnabled("hidelooterrors"), false)
+            Wild.HandleSlashCommand("hidelooterrors on")
+            Equal(hide:GetValue(), true)
+            Wild.HandleSlashCommand("hidelooterrors off")
+            hide:SetValueToDefault()
+            Equal(hide:GetValue(), true)
+        end
+    end },
     { "general loot roll confirmation is a separate opt-in in both clients", function()
         for _, mode in ipairs({ "retail", "forever" }) do
             local Wild, _, _, Setting = NewEnvironment(nil, nil, mode)

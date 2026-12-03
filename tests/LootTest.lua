@@ -2,6 +2,8 @@
 -- Simulate WoW loot events outside the client; exercise Wild's settings and loot handlers.
 local SCOURGESTONE = "|cff1eff00|Hitem:12843:0:0:0|h[Corruptor's Scourgestone]|h|r"
 local NONE, ITEM, MONEY, CURRENCY = 0, 1, 2, 3
+local LOOT_GONE, LOOT_ROLL_PENDING, INVENTORY_FULL = 101, 102, 103
+local ROLL_PENDING_MESSAGE = "That item is still being rolled for."
 
 local function Equal(actual, expected, message)
     assert(actual == expected, (message or "Unexpected value") ..
@@ -12,7 +14,7 @@ local function NewEnvironment(mode, saved)
     local frames, timers = {}, {}
     local state = {
         link = SCOURGESTONE, faction = { reaction = 7 }, canNeed = true, canGreed = true, rolls = {},
-        confirmed = {},
+        confirmed = {}, displayedMessages = {},
         time = 10, lootSlots = {}, lootAttempts = {}, lootOpens = {}, lootCloses = 0, nativeLootOpens = 0,
     }
     function state.AdvanceTime(elapsed)
@@ -90,7 +92,11 @@ local function NewEnvironment(mode, saved)
             end
         end },
         Enum = { LootSlotType = { None = NONE, Item = ITEM, Money = MONEY, Currency = CURRENCY } },
+        LE_GAME_ERR_LOOT_GONE = LOOT_GONE,
+        LE_GAME_ERR_LOOT_ROLL_PENDING = LOOT_ROLL_PENDING,
+        LE_GAME_ERR_INV_FULL = INVENTORY_FULL,
         ERR_INV_FULL = "Inventory is full.",
+        ERR_LOOT_ROLL_PENDING = ROLL_PENDING_MESSAGE,
         SetCVar = function(name, value)
             if name == "autoLootDefault" then state.autoLoot = value == "1" end
         end,
@@ -142,6 +148,16 @@ local function NewEnvironment(mode, saved)
         end,
     }, { __index = _G })
     env.UIParent = env.CreateFrame()
+    local errors = env.CreateFrame()
+    env.UIErrorsFrame = errors
+    local disabledTypes = {}
+    function errors:SetMessageTypeEnabled(id, enabled) disabledTypes[id] = not enabled end
+    errors:RegisterEvent("UI_ERROR_MESSAGE")
+    errors:RegisterEvent("UI_INFO_MESSAGE")
+    errors:SetScript("OnEvent", function(_, _, id, message)
+        if not disabledTypes[id] then state.displayedMessages[#state.displayedMessages + 1] = message end
+    end)
+
     local lootFrame = env.CreateFrame("Frame", nil, env.UIParent)
     env.LootFrame = lootFrame
     lootFrame:Hide()
@@ -182,6 +198,39 @@ local function NewEnvironment(mode, saved)
 end
 
 local tests = {
+    { "loot-only error text is hidden by default without blocking loot or other messages", function()
+        for _, mode in ipairs({ "retail", "forever" }) do
+            local state, Fire = NewEnvironment(mode)
+            Fire("UI_ERROR_MESSAGE", LOOT_GONE, "Already looted")
+            Equal(#state.displayedMessages, 0, mode .. ": hide the loot error")
+
+            Fire("UI_ERROR_MESSAGE", INVENTORY_FULL, "Inventory is full.")
+            Fire("UI_INFO_MESSAGE", 104, "No fish are hooked.")
+            Equal(state.displayedMessages[1], "Inventory is full.")
+            Equal(state.displayedMessages[2], "No fish are hooked.")
+
+            state.lootSlots = { ITEM }
+            Fire("LOOT_READY", true)
+            Fire("LOOT_OPENED", true, false)
+            Equal(state.lootVisible, false)
+            Fire("UI_ERROR_MESSAGE", LOOT_ROLL_PENDING, ROLL_PENDING_MESSAGE)
+            Equal(#state.displayedMessages, 2, "Hide the roll error text")
+            Equal(state.lootVisible, true, "The same error still restores the loot window")
+        end
+    end },
+    { "a saved opt-out and later changes control loot error text independently of Quick Loot", function()
+        local state, Fire, Wild = NewEnvironment("retail", { lootHideErrors = false, lootQuickLoot = false })
+        Fire("UI_ERROR_MESSAGE", LOOT_GONE, "Already looted")
+        Equal(#state.displayedMessages, 1, "Honor the saved off setting")
+
+        Equal(Wild.SetFeatureEnabled("hidelooterrors", true), true)
+        Fire("UI_ERROR_MESSAGE", LOOT_GONE, "Already looted")
+        Equal(#state.displayedMessages, 1, "Hide loot errors even when Quick Loot is off")
+
+        Equal(Wild.SetSetting("lootHideErrors", false), true)
+        Fire("UI_ERROR_MESSAGE", LOOT_GONE, "Already looted")
+        Equal(#state.displayedMessages, 2, "Show loot errors again without a reload")
+    end },
     { "rapid auto-loot sessions collect all slot types without opening the window", function()
         for _, mode in ipairs({ "retail", "forever" }) do
             local state, Fire = NewEnvironment(mode)
