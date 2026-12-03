@@ -414,10 +414,12 @@ window. You can loot again immediately. If you loot manually or Auto-Loot
 cannot take everything, the normal window opens. The Auto-Loot modifier still
 reverses the Auto-Loot setting for that interaction.
 
-**Hide Loot Error Text** is on by default in **Wild > Loot**. It hides loot-only
-messages such as "Already looted" and their error sounds. It does not hide
-general errors such as "Inventory is full" or change when the loot window opens.
-To show loot errors again, clear the checkbox or enter `/wild hidelooterrors off`.
+## Hide on-screen error text
+
+**Wild > Advanced > Hide On-Screen Error Text** is on by default. It hides the
+entire area that shows red errors and yellow notices. Sounds, chat, popups, and
+loot behavior stay the same. To show the text again, clear the checkbox or enter
+`/wild hideerrors off`.
 
 ## Confirm loot roll binding prompts
 

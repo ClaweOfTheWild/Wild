@@ -39,6 +39,7 @@ ItemSearch.lua
 VolumeControl.lua
 Durability.lua
 Speed.lua
+ErrorText.lua
 DialogKey.lua
 SlashCommands.lua
 NativeSettings.lua

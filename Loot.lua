@@ -27,33 +27,6 @@ function Wild.SetAutoLootModifier(modifier)
     Wild.NotifySettingsChanged("lootAutoLootModifier")
 end
 
-local LOOT_ERROR_TYPES = {
-    LE_GAME_ERR_LOOT_BAD_FACING,
-    LE_GAME_ERR_LOOT_CANT_LOOT_THAT,
-    LE_GAME_ERR_LOOT_DIDNT_KILL,
-    LE_GAME_ERR_LOOT_GONE,
-    LE_GAME_ERR_LOOT_LOCKED,
-    LE_GAME_ERR_LOOT_NO_UI,
-    LE_GAME_ERR_LOOT_NOTSTANDING,
-    LE_GAME_ERR_LOOT_ROLL_PENDING,
-    LE_GAME_ERR_LOOT_STUNNED,
-    LE_GAME_ERR_LOOT_TOO_FAR,
-}
-local lootErrorsHidden = false
-
-function Wild.UpdateLootErrorText()
-    local frame = UIErrorsFrame
-    if not frame or not frame.SetMessageTypeEnabled then return end
-    local hide = Wild.IsFeatureEnabled("hidelooterrors")
-    if hide == lootErrorsHidden then return end
-
-    -- Filter Blizzard's display without stopping UI_ERROR_MESSAGE delivery to other frames.
-    for _, errorType in pairs(LOOT_ERROR_TYPES) do
-        frame:SetMessageTypeEnabled(errorType, not hide)
-    end
-    lootErrorsHidden = hide
-end
-
 -- ============================================================
 -- Quick Loot: collect at LOOT_READY and defer the native window
 -- until loot clears or the player needs to collect it manually.
@@ -276,7 +249,6 @@ frame:SetScript("OnEvent", function(self, event, addon)
     C_Timer.After(0, function()
         if not Wild.db then return end
         ApplyAutoLoot()
-        Wild.UpdateLootErrorText()
         -- Restore modifier binding
         local mod = Wild.db.lootAutoLootModifier or "SHIFT"
         SetModifiedClick("AUTOLOOTTOGGLE", mod)

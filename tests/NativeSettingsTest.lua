@@ -1235,17 +1235,17 @@ local tests = {
         Wild.HandleSlashCommand("inbox keepunread off")
         Equal(keepUnread:GetValue(), false)
     end },
-    { "the Loot checkbox and slash command share the enabled error text filter", function()
+    { "the Advanced checkbox and slash command share the enabled on-screen error text setting", function()
         for _, mode in ipairs({ "retail", "forever" }) do
             local Wild, _, _, Setting = NewEnvironment(nil, nil, mode)
-            local hide = Setting("lootHideErrors")
-            Equal(hide.category:GetName(), "Loot")
+            local hide = Setting("hideErrorText")
+            Equal(hide.category:GetName(), "Advanced")
             Equal(hide:GetValue(), true)
             hide:SetValue(false)
-            Equal(Wild.IsFeatureEnabled("hidelooterrors"), false)
-            Wild.HandleSlashCommand("hidelooterrors on")
+            Equal(Wild.IsFeatureEnabled("hideerrors"), false)
+            Wild.HandleSlashCommand("hideerrors on")
             Equal(hide:GetValue(), true)
-            Wild.HandleSlashCommand("hidelooterrors off")
+            Wild.HandleSlashCommand("hideerrors off")
             hide:SetValueToDefault()
             Equal(hide:GetValue(), true)
         end

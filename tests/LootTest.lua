@@ -14,7 +14,7 @@ local function NewEnvironment(mode, saved)
     local frames, timers = {}, {}
     local state = {
         link = SCOURGESTONE, faction = { reaction = 7 }, canNeed = true, canGreed = true, rolls = {},
-        confirmed = {}, displayedMessages = {},
+        confirmed = {}, errorSounds = 0,
         time = 10, lootSlots = {}, lootAttempts = {}, lootOpens = {}, lootCloses = 0, nativeLootOpens = 0,
     }
     function state.AdvanceTime(elapsed)
@@ -92,9 +92,6 @@ local function NewEnvironment(mode, saved)
             end
         end },
         Enum = { LootSlotType = { None = NONE, Item = ITEM, Money = MONEY, Currency = CURRENCY } },
-        LE_GAME_ERR_LOOT_GONE = LOOT_GONE,
-        LE_GAME_ERR_LOOT_ROLL_PENDING = LOOT_ROLL_PENDING,
-        LE_GAME_ERR_INV_FULL = INVENTORY_FULL,
         ERR_INV_FULL = "Inventory is full.",
         ERR_LOOT_ROLL_PENDING = ROLL_PENDING_MESSAGE,
         SetCVar = function(name, value)
@@ -150,12 +147,19 @@ local function NewEnvironment(mode, saved)
     env.UIParent = env.CreateFrame()
     local errors = env.CreateFrame()
     env.UIErrorsFrame = errors
-    local disabledTypes = {}
-    function errors:SetMessageTypeEnabled(id, enabled) disabledTypes[id] = not enabled end
+    local messages = {}
+    errors.alpha = 1
+    function errors:GetAlpha() return self.alpha end
+    function errors:SetAlpha(alpha) self.alpha = alpha end
+    function errors:Clear() messages = {} end
+    function state.VisibleErrorText()
+        return errors:GetAlpha() == 0 and {} or messages
+    end
     errors:RegisterEvent("UI_ERROR_MESSAGE")
     errors:RegisterEvent("UI_INFO_MESSAGE")
-    errors:SetScript("OnEvent", function(_, _, id, message)
-        if not disabledTypes[id] then state.displayedMessages[#state.displayedMessages + 1] = message end
+    errors:SetScript("OnEvent", function(_, event, _, message)
+        messages[#messages + 1] = message
+        if event == "UI_ERROR_MESSAGE" then state.errorSounds = state.errorSounds + 1 end
     end)
 
     local lootFrame = env.CreateFrame("Frame", nil, env.UIParent)
@@ -190,7 +194,7 @@ local function NewEnvironment(mode, saved)
         end
     end)
     local Wild = {}
-    for _, file in ipairs({ "Core.lua", "Log.lua", "Loot.lua" }) do
+    for _, file in ipairs({ "Core.lua", "Log.lua", "Loot.lua", "ErrorText.lua" }) do
         setfenv(assert(loadfile(file)), env)("Wild", Wild)
     end
     Fire("ADDON_LOADED", "Wild")
@@ -198,38 +202,41 @@ local function NewEnvironment(mode, saved)
 end
 
 local tests = {
-    { "loot-only error text is hidden by default without blocking loot or other messages", function()
+    { "the entire on-screen error area is hidden by default without blocking sounds or loot events", function()
         for _, mode in ipairs({ "retail", "forever" }) do
             local state, Fire = NewEnvironment(mode)
             Fire("UI_ERROR_MESSAGE", LOOT_GONE, "Already looted")
-            Equal(#state.displayedMessages, 0, mode .. ": hide the loot error")
-
             Fire("UI_ERROR_MESSAGE", INVENTORY_FULL, "Inventory is full.")
             Fire("UI_INFO_MESSAGE", 104, "No fish are hooked.")
-            Equal(state.displayedMessages[1], "Inventory is full.")
-            Equal(state.displayedMessages[2], "No fish are hooked.")
+            Equal(#state.VisibleErrorText(), 0, mode .. ": hide general errors as well as loot errors")
+            Equal(state.errorSounds, 2, "Keep normal error sounds")
 
             state.lootSlots = { ITEM }
             Fire("LOOT_READY", true)
             Fire("LOOT_OPENED", true, false)
             Equal(state.lootVisible, false)
             Fire("UI_ERROR_MESSAGE", LOOT_ROLL_PENDING, ROLL_PENDING_MESSAGE)
-            Equal(#state.displayedMessages, 2, "Hide the roll error text")
+            Equal(#state.VisibleErrorText(), 0, "Hide the roll error text")
             Equal(state.lootVisible, true, "The same error still restores the loot window")
         end
     end },
-    { "a saved opt-out and later changes control loot error text independently of Quick Loot", function()
+    { "the former opt-out is kept and toggling restores new on-screen messages without a reload", function()
         local state, Fire, Wild = NewEnvironment("retail", { lootHideErrors = false, lootQuickLoot = false })
-        Fire("UI_ERROR_MESSAGE", LOOT_GONE, "Already looted")
-        Equal(#state.displayedMessages, 1, "Honor the saved off setting")
+        Fire("UI_ERROR_MESSAGE", INVENTORY_FULL, "Inventory is full.")
+        Equal(Wild.GetSetting("hideErrorText"), false)
+        Equal(state.VisibleErrorText()[1], "Inventory is full.")
 
-        Equal(Wild.SetFeatureEnabled("hidelooterrors", true), true)
-        Fire("UI_ERROR_MESSAGE", LOOT_GONE, "Already looted")
-        Equal(#state.displayedMessages, 1, "Hide loot errors even when Quick Loot is off")
+        Equal(Wild.SetFeatureEnabled("hideerrors", true), true)
+        Equal(#state.VisibleErrorText(), 0, "Hide the text already on screen")
+        Fire("UI_ERROR_MESSAGE", INVENTORY_FULL, "Inventory is full.")
+        Equal(#state.VisibleErrorText(), 0, "Hide new errors even when Quick Loot is off")
 
-        Equal(Wild.SetSetting("lootHideErrors", false), true)
-        Fire("UI_ERROR_MESSAGE", LOOT_GONE, "Already looted")
-        Equal(#state.displayedMessages, 2, "Show loot errors again without a reload")
+        Equal(Wild.SetSetting("hideErrorText", false), true)
+        Equal(#state.VisibleErrorText(), 0, "Do not show errors from when the text was hidden")
+        Fire("UI_ERROR_MESSAGE", INVENTORY_FULL, "Inventory is full.")
+        Fire("UI_INFO_MESSAGE", 104, "No fish are hooked.")
+        Equal(state.VisibleErrorText()[1], "Inventory is full.")
+        Equal(state.VisibleErrorText()[2], "No fish are hooked.")
     end },
     { "rapid auto-loot sessions collect all slot types without opening the window", function()
         for _, mode in ipairs({ "retail", "forever" }) do

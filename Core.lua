@@ -93,6 +93,7 @@ local defaults = {
     screenCenterCircleThickness = 2,
     screenCenterCircleOffsetX = 0,
     screenCenterCircleOffsetY = 0,
+    hideErrorText = true,
     castHistory = {
         enabled = false,
         iconSize = 48,
@@ -121,7 +122,6 @@ local defaults = {
     lootQuickLoot = true,
     lootAutoLoot = true,
     lootAutoLootModifier = "SHIFT",
-    lootHideErrors = true,
     lootConfirmRolls = false,
     lootRollScourgestone = true,
     lootConfirmScourgestoneNeed = false,
@@ -428,6 +428,11 @@ frame:SetScript("OnEvent", function(self, event, addon)
         end
     end
 
+    if WildDB.hideErrorText == nil and type(WildDB.lootHideErrors) == "boolean" then
+        WildDB.hideErrorText = WildDB.lootHideErrors
+    end
+    WildDB.lootHideErrors = nil
+
     ArchiveUntaggedClientData(WildDB)
     ApplyDefaults(WildDB, defaults)
     InitializeClientData(WildDB)
@@ -436,6 +441,7 @@ frame:SetScript("OnEvent", function(self, event, addon)
         Wild.db.mail.inboxSort = defaults.mail.inboxSort
         Wild.Print("|cffff6600Wild:|r Invalid saved attachment sort order. The grid uses Inbox order.")
     end
+    if Wild.UpdateErrorText then Wild.UpdateErrorText() end
 
     self:UnregisterEvent("ADDON_LOADED")
 end)
@@ -817,10 +823,10 @@ local FEATURES = {
 
     circle           = { key = "screenCenterCircle",    onToggle = function() Wild.UpdateScreenCenterCircle() end },
     casthistory      = { key = "castHistory.enabled",   onToggle = function() Wild.UpdateCastHistory() end },
+    hideerrors       = { key = "hideErrorText" },
     repair           = { key = "vendorAutoRepair" },
     loot             = { key = "lootQuickLoot",         onToggle = function(v) Wild.SetQuickLoot(v) end },
     autoloot         = { key = "lootAutoLoot",          onToggle = function(v) Wild.SetAutoLoot(v) end },
-    hidelooterrors   = { key = "lootHideErrors" },
     lootconfirm      = { key = "lootConfirmRolls" },
     scourgeroll      = { key = "lootRollScourgestone" },
     scourgeconfirm   = { key = "lootConfirmScourgestoneNeed" },
@@ -1035,8 +1041,8 @@ end
 
 function Wild.NotifySettingsChanged(key, source)
     if Wild.RefreshNativeSettings then Wild.RefreshNativeSettings(key, source) end
-    if Wild.UpdateLootErrorText and (not key or key == "lootHideErrors") then
-        Wild.UpdateLootErrorText()
+    if Wild.UpdateErrorText and (not key or key == "hideErrorText") then
+        Wild.UpdateErrorText()
     end
     if Wild.UpdateItemSearchLauncher and (not key or key == "itemSearch" or key:match("^itemSearch%.")) then
         Wild.UpdateItemSearchLauncher()
