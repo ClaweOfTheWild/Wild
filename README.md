@@ -406,6 +406,14 @@ automatic Need rolls. For other rolls, see [Confirm loot roll binding prompts](#
 To roll manually every time, clear the checkbox or enter `/wild scourgeroll off`.
 This setting does not affect other items, Quick Loot, or quest hand-ins.
 
+## Loot without the window
+
+Turn on **Wild > Loot > Enable Quick Loot** or enter `/wild loot on`.
+When Auto-Loot is active, Wild takes loot without opening the default loot
+window. You can loot again immediately. If you loot manually or Auto-Loot
+cannot take everything, the normal window opens. The Auto-Loot modifier still
+reverses the Auto-Loot setting for that interaction.
+
 ## Confirm loot roll binding prompts
 
 In Retail and Forever, select **Wild > Loot > Auto-confirm loot roll binding prompts**
@@ -696,8 +704,9 @@ placement and command list scrolling in both clients.
 Quest fixtures cover the Forever Scourgestone quest IDs, full-batch selection,
 and confirmation order. A live Forever check must confirm whether each
 officer's quest list returns after the reward.
-Loot fixtures cover the Need-to-Greed change at Exalted and the optional
-binding confirmation. A live Forever group roll must verify the native prompt.
+Loot fixtures cover rapid Auto-Loot, the native window for uncollected loot,
+the Need-to-Greed change at Exalted, and optional binding confirmation. Check
+loot-window visibility in both clients and the native group-roll prompt in Forever.
 
 ## Sources
 

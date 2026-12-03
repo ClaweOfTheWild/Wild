@@ -632,7 +632,8 @@ local function CreateLootPage()
         { "SHIFT", SHIFT_KEY }, { "CTRL", CTRL_KEY }, { "ALT", ALT_KEY }, { "NONE", NONE_KEY },
     }, "Hold this modifier to invert WoW's normal auto-loot behavior.", Wild.SetAutoLootModifier)
     AddCheckbox(category, "lootQuickLoot", "Enable Quick Loot",
-        "Speed up looting by taking eligible loot slots immediately.", "loot")
+        "Take loot immediately and hide the window during Auto-Loot. " ..
+        "The window still opens for manual loot or if loot remains.", "loot")
     AddCheckbox(category, "lootConfirmRolls", "Auto-confirm loot roll binding prompts",
         "Accept the bind-on-pickup prompt for Need or Greed rolls, including rolls you choose yourself. " ..
         "If you win, the item binds to you. This does not choose a roll or confirm other popups.", "lootconfirm")

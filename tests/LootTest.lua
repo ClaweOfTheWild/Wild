@@ -1,6 +1,7 @@
 -- Run from the repository root with Lua 5.1: lua tests\LootTest.lua
--- Simulate WoW roll events outside the client; exercise Wild's actual settings and loot handler.
+-- Simulate WoW loot events outside the client; exercise Wild's settings and loot handlers.
 local SCOURGESTONE = "|cff1eff00|Hitem:12843:0:0:0|h[Corruptor's Scourgestone]|h|r"
+local NONE, ITEM, MONEY, CURRENCY = 0, 1, 2, 3
 
 local function Equal(actual, expected, message)
     assert(actual == expected, (message or "Unexpected value") ..
@@ -8,11 +9,24 @@ local function Equal(actual, expected, message)
 end
 
 local function NewEnvironment(mode, saved)
-    local frames = {}
+    local frames, timers = {}, {}
     local state = {
         link = SCOURGESTONE, faction = { reaction = 7 }, canNeed = true, canGreed = true, rolls = {},
         confirmed = {},
+        time = 10, lootSlots = {}, lootAttempts = {}, lootOpens = {}, lootCloses = 0, nativeLootOpens = 0,
     }
+    function state.AdvanceTime(elapsed)
+        state.time = state.time + elapsed
+        local pending = timers
+        timers = {}
+        for _, timer in ipairs(pending) do
+            if timer.due <= state.time then
+                timer.callback()
+            else
+                timers[#timers + 1] = timer
+            end
+        end
+    end
     local function ShowConfirmation(id, action)
         if state.suppressPrompt then return end
         local button = {
@@ -46,16 +60,59 @@ local function NewEnvironment(mode, saved)
         WOW_PROJECT_ID = mode == "forever" and 18 or 1,
         WOW_PROJECT_MAINLINE = 1, WOW_PROJECT_CAMELOT = 18,
         WildDB = saved,
-        CreateFrame = function()
-            local frame = { events = {} }
+        CreateFrame = function(_, _, parent)
+            local frame = { events = {}, parent = parent, shown = true }
             function frame:RegisterEvent(event) self.events[event] = true end
             function frame:UnregisterEvent(event) self.events[event] = nil end
+            function frame:IsEventRegistered(event) return self.events[event] == true end
             function frame:SetScript(_, callback) self.callback = callback end
+            function frame:GetParent() return self.parent end
+            function frame:IsShown() return self.shown end
+            function frame:IsVisible() return self.shown and (not self.parent or self.parent:IsVisible()) end
+            function frame:SetParent(newParent)
+                self.parent = newParent
+                if self.UpdateVisibility then self:UpdateVisibility() end
+            end
+            function frame:SetAllPoints() end
+            function frame:SetShown(shown)
+                self.shown = shown
+                if self.UpdateVisibility then self:UpdateVisibility() end
+            end
+            function frame:Hide() self:SetShown(false) end
             frames[#frames + 1] = frame
             return frame
         end,
-        C_Timer = { After = function(_, callback) callback() end },
-        SetCVar = function() end,
+        C_Timer = { After = function(delay, callback)
+            if delay == 0 then
+                callback()
+            else
+                timers[#timers + 1] = { due = state.time + delay, callback = callback }
+            end
+        end },
+        Enum = { LootSlotType = { None = NONE, Item = ITEM, Money = MONEY, Currency = CURRENCY } },
+        ERR_INV_FULL = "Inventory is full.",
+        SetCVar = function(name, value)
+            if name == "autoLootDefault" then state.autoLoot = value == "1" end
+        end,
+        GetCVarBool = function(name)
+            Equal(name, "autoLootDefault")
+            return state.autoLoot
+        end,
+        IsModifiedClick = function(name)
+            Equal(name, "AUTOLOOTTOGGLE")
+            return state.lootModifier == true
+        end,
+        GetTime = function() return state.time end,
+        GetNumLootItems = function() return #state.lootSlots end,
+        GetLootSlotType = function(slot) return state.lootSlots[slot] end,
+        LootSlot = function(slot)
+            state.lootAttempts[#state.lootAttempts + 1] = slot
+            if state.onLootSlot then state.onLootSlot(slot) end
+        end,
+        CloseLoot = function()
+            state.lootCloses = state.lootCloses + 1
+            Fire("LOOT_CLOSED")
+        end,
         SetModifiedClick = function() end,
         GetLootRollItemLink = function() return state.link end,
         GetLootRollItemInfo = function()
@@ -75,23 +132,172 @@ local function NewEnvironment(mode, saved)
             Equal(name, "CONFIRM_LOOT_ROLL")
             return state.popup
         end,
-        hooksecurefunc = function(name, hook)
-            local original = assert(env[name])
-            env[name] = function(...)
+        hooksecurefunc = function(object, method, hook)
+            if type(object) == "string" then object, method, hook = env, object, method end
+            local original = assert(object[method])
+            object[method] = function(...)
                 original(...)
                 hook(...)
             end
         end,
     }, { __index = _G })
+    env.UIParent = env.CreateFrame()
+    local lootFrame = env.CreateFrame("Frame", nil, env.UIParent)
+    env.LootFrame = lootFrame
+    lootFrame:Hide()
+    function lootFrame:UpdateShownState() self:SetShown(self.isInEditMode == true) end
+    function state.ShowLootPreview()
+        lootFrame.isInEditMode = true
+        lootFrame:UpdateShownState()
+    end
+    function lootFrame:UpdateVisibility()
+        local visible = self:IsVisible()
+        if visible and not state.lootVisible then
+            state.lootOpens[#state.lootOpens + 1] = self.lastOpen
+        end
+        state.lootVisible = visible
+    end
+    lootFrame:RegisterEvent("LOOT_OPENED")
+    lootFrame:RegisterEvent("LOOT_CLOSED")
+    lootFrame:SetScript("OnEvent", function(self, event, autoLoot, fromItem)
+        if event == "LOOT_OPENED" then
+            state.nativeLootOpens = state.nativeLootOpens + 1
+            self.lastOpen = { autoLoot, fromItem }
+            self.closeAnimation = nil
+            self:SetShown(true)
+        else
+            local animation = {}
+            self.closeAnimation = animation
+            env.C_Timer.After(0.1, function()
+                if self.closeAnimation == animation then self:Hide() end
+            end)
+        end
+    end)
     local Wild = {}
     for _, file in ipairs({ "Core.lua", "Log.lua", "Loot.lua" }) do
         setfenv(assert(loadfile(file)), env)("Wild", Wild)
     end
     Fire("ADDON_LOADED", "Wild")
-    return state, Fire
+    return state, Fire, Wild
 end
 
 local tests = {
+    { "rapid auto-loot sessions collect all slot types without opening the window", function()
+        for _, mode in ipairs({ "retail", "forever" }) do
+            local state, Fire = NewEnvironment(mode)
+            for attempt = 1, 2 do
+                state.lootSlots = { ITEM, MONEY, CURRENCY }
+                Fire("LOOT_READY", true)
+                Fire("LOOT_READY", true)
+                Fire("LOOT_OPENED", true, false)
+                Equal(#state.lootAttempts, attempt * 3, mode .. ": one pass per interaction")
+                Equal(state.nativeLootOpens, attempt, "Blizzard still receives the open event")
+                Equal(#state.lootOpens, 0, mode .. ": no panel while results are pending")
+
+                for slot = 3, 1, -1 do
+                    state.lootSlots[slot] = NONE
+                    Fire("LOOT_SLOT_CLEARED", slot)
+                    Equal(state.lootCloses, slot == 1 and attempt or attempt - 1,
+                        "Never close with loot left in any slot")
+                end
+                state.AdvanceTime(0.05)
+            end
+            state.AdvanceTime(1)
+            Equal(#state.lootOpens, 0, "Never replay the window for completed loot")
+        end
+    end },
+    { "successful auto-loot can close synchronously or start with no loot left to show", function()
+        local state, Fire = NewEnvironment("retail")
+        state.lootSlots = { ITEM }
+        state.onLootSlot = function() Fire("LOOT_CLOSED") end
+        Fire("LOOT_READY", true)
+        Equal(#state.lootOpens, 0)
+        Equal(state.lootCloses, 0, "The game already closed the first interaction")
+
+        state.lootSlots = { NONE }
+        state.onLootSlot = nil
+        Fire("LOOT_READY", true)
+        Fire("LOOT_OPENED", true, false)
+        Equal(#state.lootOpens, 0, "An empty window must not flash")
+        Equal(state.lootCloses, 1, "Close the empty interaction immediately")
+    end },
+    { "manual loot and disabled Quick Loot use the normal window", function()
+        local manual, FireManual = NewEnvironment("retail")
+        FireManual("LOOT_READY", true)
+        FireManual("LOOT_OPENED", true, false)
+        Equal(#manual.lootOpens, 0)
+
+        manual.lootModifier = true
+        manual.lootSlots = { ITEM }
+        FireManual("LOOT_READY", true)
+        FireManual("LOOT_OPENED", true, false)
+        Equal(#manual.lootAttempts, 0)
+        Equal(manual.lootVisible, true)
+
+        local disabled, FireDisabled = NewEnvironment("forever", { lootQuickLoot = false })
+        disabled.lootSlots = { ITEM }
+        FireDisabled("LOOT_READY", true)
+        FireDisabled("LOOT_OPENED", true, false)
+        Equal(#disabled.lootAttempts, 0)
+        Equal(disabled.lootVisible, true)
+    end },
+    { "Edit Mode can show the loot window after successful Auto-Loot", function()
+        local state, Fire = NewEnvironment("retail")
+        Fire("LOOT_READY", true)
+        Fire("LOOT_OPENED", true, false)
+        Equal(state.lootVisible, false)
+        state.ShowLootPreview()
+        Equal(state.lootVisible, true)
+    end },
+    { "loot that does not clear can still be collected in the native window", function()
+        local state, Fire = NewEnvironment("forever", { lootAutoLoot = false })
+        state.lootModifier = true
+        state.lootSlots = { MONEY, ITEM }
+        Fire("LOOT_READY", false)
+        Fire("LOOT_OPENED", false, true)
+        Equal(#state.lootAttempts, 2, "The modifier can also enable auto-loot")
+        Equal(#state.lootOpens, 0)
+        state.lootSlots[1] = NONE
+        Fire("LOOT_SLOT_CLEARED", 1)
+
+        state.AdvanceTime(1)
+        Equal(state.lootCloses, 0, "Leave the uncollected item available")
+        Equal(#state.lootOpens, 1, "Show the native window once")
+        Equal(state.lootOpens[1][1], false, "Preserve the auto-loot default flag")
+        Equal(state.lootOpens[1][2], true, "Preserve the container origin")
+    end },
+    { "inventory errors and binding prompts reveal loot without waiting for the timeout", function()
+        for _, signal in ipairs({ "UI_ERROR_MESSAGE", "LOOT_BIND_CONFIRM" }) do
+            local state, Fire = NewEnvironment("retail")
+            state.lootSlots = { ITEM }
+            Fire("LOOT_READY", true)
+            Fire("LOOT_OPENED", true, false)
+            Equal(#state.lootOpens, 0)
+            Fire("UI_ERROR_MESSAGE", 2, "Unrelated error")
+            Equal(#state.lootOpens, 0)
+            Fire(signal, 1, signal == "UI_ERROR_MESSAGE" and "Inventory is full." or nil)
+            Equal(state.lootVisible, true, signal .. " needs manual input")
+            Equal(state.lootCloses, 0)
+        end
+    end },
+    { "disabling Quick Loot gives the current interaction back to the native window", function()
+        local state, Fire, Wild = NewEnvironment("retail")
+        state.lootSlots = { ITEM }
+        Fire("LOOT_READY", true)
+        Fire("LOOT_OPENED", true, false)
+        Equal(#state.lootOpens, 0)
+        Wild.SetQuickLoot(false)
+        Equal(state.lootVisible, true)
+        state.AdvanceTime(1)
+        Equal(#state.lootOpens, 1, "The old timeout cannot open the window again")
+
+        Fire("LOOT_CLOSED")
+        state.AdvanceTime(0.2)
+        Fire("LOOT_READY", true)
+        Fire("LOOT_OPENED", true, false)
+        Equal(#state.lootOpens, 2, "Later windows open normally")
+        Equal(#state.lootAttempts, 1, "Wild does not loot again after disabling")
+    end },
     { "needs below Exalted and greeds at Exalted even when Quick Loot is off", function()
         local state, Fire = NewEnvironment("forever", { lootQuickLoot = false, lootAutoLoot = false })
         Fire("START_LOOT_ROLL", 71)

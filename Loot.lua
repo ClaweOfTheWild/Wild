@@ -28,41 +28,120 @@ function Wild.SetAutoLootModifier(modifier)
 end
 
 -- ============================================================
--- Quick Loot: speeds up looting by calling LootSlot on each
--- item as soon as LOOT_READY fires, with a time gate to avoid
--- issues (based on Leatrix_Plus approach).
+-- Quick Loot: collect at LOOT_READY and defer the native window
+-- until loot clears or the player needs to collect it manually.
 -- ============================================================
 
-local QUICK_LOOT_DELAY = 0.3
-local tDelay = 0
+local LOOT_WINDOW_TIMEOUT = 0.5
+local QUICK_LOOT_EVENTS = {
+    "LOOT_READY", "LOOT_OPENED", "LOOT_SLOT_CLEARED", "LOOT_BIND_CONFIRM", "UI_ERROR_MESSAGE",
+}
+local quickLootFrame = CreateFrame("Frame", nil, UIParent)
+quickLootFrame:SetAllPoints(UIParent)
+quickLootFrame:Hide()
+local activeLoot
 
-local quickLootFrame = CreateFrame("Frame")
+local function IsLootWindowHidden()
+    return LootFrame and LootFrame:GetParent() == quickLootFrame
+end
 
-local function FastLoot()
-    if not Wild.db or not Wild.db.lootQuickLoot then return end
-    if GetTime() - tDelay >= QUICK_LOOT_DELAY then
-        tDelay = GetTime()
-        if GetCVarBool("autoLootDefault") ~= IsModifiedClick("AUTOLOOTTOGGLE") then
-            for i = GetNumLootItems(), 1, -1 do
-                LootSlot(i)
-            end
-            tDelay = GetTime()
-        end
+local function RestoreLootWindow()
+    if IsLootWindowHidden() then LootFrame:SetParent(UIParent) end
+end
+
+local function ConcealLootWindow()
+    local window = LootFrame
+    if window and window:GetParent() == UIParent and not window:IsVisible()
+        and not window.isInEditMode and window:IsEventRegistered("LOOT_OPENED") then
+        -- The hidden parent suppresses rendering and input without replacing Blizzard's handler.
+        window:SetParent(quickLootFrame)
     end
 end
+
+if LootFrame and LootFrame.UpdateShownState then
+    hooksecurefunc(LootFrame, "UpdateShownState", function(window)
+        if window.isInEditMode then RestoreLootWindow() end
+    end)
+end
+
+local function CloseEmptyLoot(loot)
+    if not loot.opened or not LootFrame:IsShown() then return false end
+    for slot = 1, GetNumLootItems() do
+        if GetLootSlotType(slot) ~= Enum.LootSlotType.None then return false end
+    end
+
+    loot.opened = nil
+    CloseLoot()
+    return true
+end
+
+local function StartQuickLoot()
+    if activeLoot or not Wild.db or not Wild.db.lootQuickLoot then return end
+
+    local loot = { automatic = GetCVarBool("autoLootDefault") ~= IsModifiedClick("AUTOLOOTTOGGLE") }
+    activeLoot = loot
+    if not loot.automatic then return end
+
+    ConcealLootWindow()
+    if IsLootWindowHidden() then
+        C_Timer.After(LOOT_WINDOW_TIMEOUT, function()
+            if activeLoot ~= loot or not IsLootWindowHidden() then return end
+            if not loot.opened then activeLoot = nil end
+            if not CloseEmptyLoot(loot) then RestoreLootWindow() end
+        end)
+    end
+
+    for slot = GetNumLootItems(), 1, -1 do
+        if activeLoot ~= loot then break end
+        LootSlot(slot)
+    end
+end
+
+-- Reset before Containers can open another bag item from the same close event.
+quickLootFrame:RegisterEvent("LOOT_CLOSED")
+quickLootFrame:SetScript("OnEvent", function(_, event, ...)
+    if event == "LOOT_READY" then
+        StartQuickLoot()
+    elseif event == "LOOT_CLOSED" then
+        activeLoot = nil
+    elseif IsLootWindowHidden() then
+        if event == "LOOT_OPENED" then
+            if activeLoot and activeLoot.automatic then
+                activeLoot.opened = true
+                CloseEmptyLoot(activeLoot)
+            else
+                RestoreLootWindow()
+            end
+        elseif activeLoot and event == "LOOT_SLOT_CLEARED" then
+            CloseEmptyLoot(activeLoot)
+        elseif activeLoot and event == "LOOT_BIND_CONFIRM" then
+            RestoreLootWindow()
+        elseif activeLoot and event == "UI_ERROR_MESSAGE" then
+            local _, message = ...
+            if not (issecretvalue and issecretvalue(message)) and message
+                and (message == ERR_INV_FULL or message == ERR_ITEM_MAX_COUNT or message == ERR_LOOT_ROLL_PENDING) then
+                RestoreLootWindow()
+            end
+        end
+    end
+end)
 
 function Wild.SetQuickLoot(enabled)
     if not Wild.db then return end
     Wild.db.lootQuickLoot = enabled
-    if enabled then
-        quickLootFrame:RegisterEvent("LOOT_READY")
-    else
-        quickLootFrame:UnregisterEvent("LOOT_READY")
+    for _, event in ipairs(QUICK_LOOT_EVENTS) do
+        if enabled then
+            quickLootFrame:RegisterEvent(event)
+        else
+            quickLootFrame:UnregisterEvent(event)
+        end
+    end
+    if not enabled then
+        activeLoot = nil
+        RestoreLootWindow()
     end
     Wild.NotifySettingsChanged("lootQuickLoot")
 end
-
-quickLootFrame:SetScript("OnEvent", FastLoot)
 
 local CORRUPTOR_SCOURGESTONE_ITEM_ID = 12843
 local ARGENT_DAWN_FACTION_ID = 529

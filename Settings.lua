@@ -2594,7 +2594,8 @@ local function CreateLootTab(namespace)
     local quickLootCheckbox = CreateFrame("CheckButton", nil, sc, "InterfaceOptionsCheckButtonTemplate")
     quickLootCheckbox:SetPoint("TOPLEFT", modRow, "BOTTOMLEFT", -22, -12)
     quickLootCheckbox.Text:SetText("Enable Quick Loot")
-    quickLootCheckbox.tooltipText = "Speeds up looting by instantly grabbing all items from the loot window."
+    quickLootCheckbox.tooltipText = "Take loot immediately and hide the window during Auto-Loot. " ..
+        "The window still opens for manual loot or if loot remains."
 
     quickLootCheckbox:SetScript("OnClick", function(self)
         local checked = self:GetChecked()
