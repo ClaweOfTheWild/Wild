@@ -5485,6 +5485,142 @@ local function CreateContainerListTab()
     return panel
 end
 
+local function CreateErrorTextTab()
+    local panel = CreateFrame("Frame")
+    local title = panel:CreateFontString(nil, "ARTWORK", "GameFontNormalLarge")
+    title:SetPoint("TOPLEFT", 16, -16)
+    title:SetText("Error Text")
+
+    local hint = panel:CreateFontString(nil, "ARTWORK", "GameFontHighlightSmall")
+    hint:SetPoint("TOPLEFT", title, "BOTTOMLEFT", 0, -8)
+    hint:SetPoint("RIGHT", panel, "RIGHT", -28, 0)
+    hint:SetJustifyH("LEFT")
+    hint:SetText("Checked messages are hidden. Built-in errors and notices start hidden. " ..
+        "New unrecognized messages appear below and in the list. Sounds are unchanged.")
+
+    local add = CreateFrame("Button", nil, panel, "UIPanelButtonTemplate")
+    add:SetSize(150, 24)
+    add:SetPoint("TOPRIGHT", hint, "BOTTOMRIGHT", 0, -10)
+    add:SetText("Add Custom Text")
+    local input = CreateFrame("EditBox", nil, panel, "InputBoxInstructionsTemplate")
+    input:SetAutoFocus(false)
+    input:SetHeight(24)
+    input:SetPoint("TOPLEFT", hint, "BOTTOMLEFT", 0, -10)
+    input:SetPoint("RIGHT", add, "LEFT", -8, 0)
+    if input.Instructions then input.Instructions:SetText("Exact message text to hide") end
+    local function AddCustom()
+        if Wild.AddCustomErrorText(input:GetText()) then
+            input:SetText("")
+            input:ClearFocus()
+        end
+    end
+    add:SetScript("OnClick", AddCustom)
+    input:SetScript("OnEnterPressed", AddCustom)
+    input:SetScript("OnEscapePressed", function(self) self:ClearFocus() end)
+
+    local historyLabel = panel:CreateFontString(nil, "ARTWORK", "GameFontNormal")
+    historyLabel:SetPoint("BOTTOMLEFT", 16, 104)
+    historyLabel:SetText("Recent Unrecognized Messages (Copy Text and IDs)")
+    local history = CreateFrame("ScrollFrame", nil, panel, "InputScrollFrameTemplate")
+    history:SetPoint("TOPLEFT", historyLabel, "BOTTOMLEFT", 4, -8)
+    history:SetPoint("BOTTOMRIGHT", -38, 12)
+    history.CharCount:Hide()
+    local log = history.EditBox
+    log.Instructions:SetText("No unrecognized messages recorded.")
+    history:HookScript("OnSizeChanged", function(_, width) log:SetWidth(math.max(1, width - 18)) end)
+
+    local search = CreateFrame("EditBox", nil, panel, "SearchBoxTemplate")
+    search:SetAutoFocus(false)
+    search:SetHeight(24)
+    search:SetPoint("TOPLEFT", input, "BOTTOMLEFT", 4, -10)
+    search:SetPoint("RIGHT", panel, "RIGHT", -28, 0)
+    if search.Instructions then search.Instructions:SetText("Search by text, key, or ID") end
+
+    local list = CreateFrame("Frame", nil, panel, "WowScrollBoxList")
+    list:SetPoint("TOPLEFT", search, "BOTTOMLEFT", -4, -8)
+    list:SetPoint("BOTTOMRIGHT", panel, "BOTTOMRIGHT", -36, 128)
+    local bar = CreateFrame("EventFrame", nil, panel, "MinimalScrollBar")
+    bar:SetPoint("TOPLEFT", list, "TOPRIGHT", 4, 0)
+    bar:SetPoint("BOTTOMLEFT", list, "BOTTOMRIGHT", 4, 0)
+    local empty = panel:CreateFontString(nil, "ARTWORK", "GameFontHighlightSmall")
+    empty:SetPoint("TOPLEFT", list)
+    empty:SetText("No matching messages.")
+
+    local view = CreateScrollBoxListLinearView()
+    view:SetElementExtent(42)
+    view:SetElementInitializer("Frame", function(row, entry)
+        if not row.checkbox then
+            local checkbox = CreateFrame("CheckButton", nil, row, "InterfaceOptionsCheckButtonTemplate")
+            checkbox:SetPoint("LEFT")
+            checkbox.Text:Hide()
+            checkbox:SetScript("OnClick", function(self)
+                local item = row.entry
+                local hidden = self:GetChecked() == true
+                if Wild.SetErrorMessageHidden(item.key or item.text, hidden, item.custom) then
+                    PlaySound(hidden and SOUNDKIT.IG_MAINMENU_OPTION_CHECKBOX_ON or SOUNDKIT.IG_MAINMENU_OPTION_CHECKBOX_OFF)
+                end
+            end)
+            row.checkbox = checkbox
+
+            local remove = CreateFrame("Button", nil, row, "UIPanelButtonTemplate")
+            remove:SetSize(70, 22)
+            remove:SetPoint("RIGHT", -4, 0)
+            remove:SetText(REMOVE or "Remove")
+            remove:SetScript("OnClick", function() Wild.RemoveCustomErrorText(row.entry.text) end)
+            row.remove = remove
+
+            local text = row:CreateFontString(nil, "ARTWORK", "GameFontHighlight")
+            text:SetPoint("TOPLEFT", checkbox, "RIGHT", 4, 9)
+            text:SetJustifyH("LEFT")
+            text:SetWordWrap(false)
+            row.text = text
+            local id = row:CreateFontString(nil, "ARTWORK", "GameFontHighlightSmall")
+            id:SetPoint("TOPLEFT", text, "BOTTOMLEFT", 0, -3)
+            id:SetJustifyH("LEFT")
+            row.id = id
+        end
+        row.entry = entry
+        row.checkbox:SetChecked(entry.hidden)
+        row.remove:SetShown(entry.custom == true)
+        row.text:SetPoint("TOPRIGHT", row, "RIGHT", entry.custom and -78 or -4, 9)
+        row.text:SetText((entry.text:gsub("|", "||"):gsub("[\r\n]+", " ")))
+        row.checkbox.tooltipText = row.text:GetText()
+        local source = entry.key or (entry.discovered and "Discovered" or "Custom")
+        row.id:SetText(source .. (entry.id and "  (ID " .. entry.id .. ")" or "  (no ID)"))
+    end)
+    ScrollUtil.InitScrollBoxListWithScrollBar(list, bar, view)
+
+    local logText = ""
+    local function RefreshHistory()
+        if log:HasFocus() then return end
+        local lines = {}
+        for i, entry in ipairs(Wild.GetRecentErrorMessages()) do
+            lines[i] = entry.text:gsub("[\r\n]+", "\\n") .. "  (" .. (entry.id and "ID " .. entry.id or "no ID") .. ")"
+        end
+        local text = table.concat(lines, "\n")
+        if logText ~= text then
+            logText = text
+            log:SetText(logText)
+        end
+    end
+    log:HookScript("OnTextChanged", function(self, userInput)
+        if userInput then self:SetText(logText) end
+    end)
+    log:HookScript("OnEditFocusLost", RefreshHistory)
+
+    local function Refresh(retainPosition)
+        local rows = Wild.GetErrorMessages(strtrim(search:GetText()))
+        empty:SetShown(#rows == 0)
+        list:SetDataProvider(CreateDataProvider(rows), retainPosition)
+        RefreshHistory()
+    end
+    search:HookScript("OnTextChanged", function() if panel:IsVisible() then Refresh(false) end end)
+    search:SetScript("OnEnterPressed", function(self) self:ClearFocus() end)
+    panel.OnRefresh = function() Refresh(true) end
+    panel:SetScript("OnShow", panel.OnRefresh)
+    return panel
+end
+
 local PAGE_FACTORIES = {
     ["LFG"] = CreateLFGTab,
     ["Center Circle"] = CreateCircleTab,
@@ -5493,6 +5629,7 @@ local PAGE_FACTORIES = {
     ["Intent Rules"] = CreateIntentRulesTab,
     ["Actors"] = CreateActorsTab,
     ["Advanced"] = CreateIntentsTab,
+    ["Error Text"] = CreateErrorTextTab,
     ["Character"] = CreateCharacterTab,
     ["Auction House"] = CreateAuctionHouseTab,
     ["Crafting Orders"] = CreateCraftingOrdersTab,

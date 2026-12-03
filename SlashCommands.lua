@@ -40,7 +40,6 @@ local FEATURE_NAMES = {
     lfgfilters       = "LFG Result Filters",
     circle           = "Screen Center Circle",
     casthistory      = "Cast History",
-    hideerrors       = "Hide On-Screen Error Text",
     repair           = "Auto-Repair",
     loot             = "Quick Loot",
     autoloot         = "Auto-Loot",
@@ -146,7 +145,7 @@ RegisterCommand("status", { { "", "Show the client mode and feature states." } }
     -- Ordered list for predictable output
     local order = {
         "lfg", "autoconfirmrole", "autoacceptqueue", "lfgfilters",
-        "circle", "casthistory", "hideerrors", "repair", "loot", "autoloot", "lootconfirm", "scourgeroll", "scourgeconfirm",
+        "circle", "casthistory", "repair", "loot", "autoloot", "lootconfirm", "scourgeroll", "scourgeconfirm",
         "bank", "bankcharacter", "bankguild",
         "reputation", "delve", "tooltip",
         "auctionhouse", "craftingorders", "mail", "mailgold", "maildeletegold", "mailautosend", "inbox",
@@ -593,6 +592,45 @@ RegisterCommand("loot", {
     end
 end)
 
+RegisterCommand("errors", {
+    { "", "Open the Error Text settings." },
+    { "list [<text or ID>]", "Show known and custom messages that match the search." },
+    { "recent", "Show recently discovered messages and their IDs." },
+    { "hide <key, ID, or custom text>", "Hide one listed message." },
+    { "show <key, ID, or custom text>", "Show one listed message." },
+    { "add <exact text>", "Add a custom message and hide that exact text." },
+    { "remove <exact text>", "Remove a custom or discovered message from the list." },
+}, function(args, raw)
+    if not args[1] then Wild.OpenSettings("Error Text"); return end
+    local action = args[1]:lower()
+    local value = raw:match("^%S+%s+%S+%s+(.+)$")
+    if value and value:match('^".*"$') then value = value:sub(2, -2) end
+    if action == "list" or (action == "recent" and not value) then
+        local rows = action == "list" and Wild.GetErrorMessages(value) or Wild.GetRecentErrorMessages()
+        if #rows == 0 then Print("No matching error messages."); return end
+        local first = action == "recent" and math.max(1, #rows - 19) or 1
+        for i = first, math.min(#rows, first + 19) do
+            local row = rows[i]
+            local text = row.text:gsub("|", "||"):gsub("[\r\n]+", " ")
+            local id = row.id and "ID " .. row.id or "no ID"
+            local key = row.key and row.key .. ", " or ""
+            local state = action == "list" and (row.hidden and " [hidden]" or " [shown]") or ""
+            Print(text .. " (" .. key .. id .. ")" .. state)
+        end
+        if #rows > 20 then Print("Showing 20 of " .. #rows .. " messages. Open Error Text for the full list.") end
+    elseif (action == "hide" or action == "show") and value then
+        if Wild.SetErrorMessageHidden(value, action == "hide") then
+            Print(action == "hide" and "Error text hidden." or "Error text shown.")
+        end
+    elseif action == "add" and value then
+        if Wild.AddCustomErrorText(value) then Print("Custom error text hidden.") end
+    elseif action == "remove" and value then
+        if Wild.RemoveCustomErrorText(value) then Print("Custom error text removed.") end
+    else
+        PrintWarn("Use /wild help to see the Error Text commands.")
+    end
+end)
+
 RegisterCommand("intents", {
     { "bypass [shift|ctrl|alt|none]", "Show or set the intent rule bypass key." },
 }, function(args)
@@ -908,7 +946,6 @@ RegisterFeatureCommand("delve", "Show or set automatic selection of the first po
 RegisterFeatureCommand("durabilitybags", "Show or set durability overlays on items in bags.")
 RegisterFeatureCommand("durabilityequipped", "Show or set durability overlays on equipped items.")
 RegisterFeatureCommand("durabilitytotal", "Show or set the total durability overlay.")
-RegisterFeatureCommand("hideerrors", "Show or set whether to hide on-screen error text and notices. This does not mute sounds.")
 RegisterFeatureCommand("inboxkeepunread", "Show or set whether deleting empty mail keeps unread letters.")
 RegisterFeatureCommand("lfgfilters", "Legacy command. LFG Result Filters are not available.")
 RegisterFeatureCommand("lootconfirm", "Show or set automatic confirmation of bind-on-pickup prompts for Need and Greed rolls.")

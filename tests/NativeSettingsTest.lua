@@ -207,6 +207,11 @@ local function NewEnvironment(saved, noFilterEnum, mode)
         if kind == "Slider" then
             frame.Low, frame.High, frame.Text = frame:CreateFontString(), frame:CreateFontString(), frame:CreateFontString()
         end
+        if template == "InputScrollFrameTemplate" then
+            frame.CharCount = frame:CreateFontString()
+            frame.EditBox = env.CreateFrame("EditBox", nil, frame)
+            frame.EditBox.Instructions = frame.EditBox:CreateFontString()
+        end
         state.frames[#state.frames + 1] = frame
         return frame
     end
@@ -713,21 +718,21 @@ local tests = {
     { "registers both native list and lazy canvas pages once without changing saved values", function()
         local Wild, state, _, _, Fire = NewEnvironment({ speed = { enabled = false } })
         Equal(state.root.name, "Wild")
-        Equal(#state.categories, 29)
+        Equal(#state.categories, 30)
         for _, page in ipairs({
             "LFG", "Center Circle", "Speed", "Cast History", "Advanced", "Loot", "Dialog Key",
             "Events", "Darkmoon Faire", "Saltheril's Soiree", "Containers", "Item Search",
         }) do
             Equal(state.layouts[page].frame, nil, page .. " uses standard controls")
         end
-        for _, page in ipairs({ "Intent Rules", "Actors", "Character", "Dungeon Bar", "Auto-Reply", "Container List" }) do
+        for _, page in ipairs({ "Intent Rules", "Actors", "Character", "Dungeon Bar", "Auto-Reply", "Container List", "Error Text" }) do
             assert(state.layouts[page].frame, page .. " is an independent canvas")
             Equal(state.creates[page], nil)
         end
         local saved = Copy(Wild.db)
         Fire("ADDON_LOADED", "Wild")
         Same(Wild.db, saved)
-        Equal(#state.categories, 29)
+        Equal(#state.categories, 30)
         Equal(state.speedUpdates, 0)
         Equal(state.circleUpdates, 0)
     end },
@@ -745,7 +750,7 @@ local tests = {
         state.root = nil
         state.settings = {}
         loader.scripts.OnEvent(loader, "PLAYER_LOGIN")
-        Equal(#state.categories, originalCount + 29)
+        Equal(#state.categories, originalCount + 30)
         Equal(loader.events.PLAYER_LOGIN, nil)
     end },
     { "item search opens in a separate window, lists all items, and retains hover details when filtered", function()
@@ -1235,19 +1240,57 @@ local tests = {
         Wild.HandleSlashCommand("inbox keepunread off")
         Equal(keepUnread:GetValue(), false)
     end },
-    { "the Advanced checkbox and slash command share the enabled on-screen error text setting", function()
+    { "the Error Text list and slash commands edit the same saved rules", function()
         for _, mode in ipairs({ "retail", "forever" }) do
-            local Wild, _, _, Setting = NewEnvironment(nil, nil, mode)
-            local hide = Setting("hideErrorText")
-            Equal(hide.category:GetName(), "Advanced")
-            Equal(hide:GetValue(), true)
-            hide:SetValue(false)
-            Equal(Wild.IsFeatureEnabled("hideerrors"), false)
-            Wild.HandleSlashCommand("hideerrors on")
-            Equal(hide:GetValue(), true)
-            Wild.HandleSlashCommand("hideerrors off")
-            hide:SetValueToDefault()
-            Equal(hide:GetValue(), true)
+            local Wild, state, env, _, _, Load = NewEnvironment({
+                errorText = {
+                    custom = { ["A new error."] = { hidden = false, id = 9000, discovered = true } },
+                    recent = { { text = "A new error.", id = 9000 } },
+                },
+            }, nil, mode)
+            env._G = env
+            env.LE_GAME_ERR_INV_FULL, env.ERR_INV_FULL = 3, "Inventory is full."
+            env.GetGameMessageInfo = function(id) if id == 3 then return "ERR_INV_FULL" end end
+            local GetList = InstallItemSearchList(env, 1)
+            Load("ErrorText.lua")
+            Wild.InitializeErrorText()
+            Load("Settings.lua")
+            Wild.HandleSlashCommand("errors")
+            local page = state.layouts["Error Text"].frame
+            local panel = assert(page.content)
+            local search = FindChild(state, panel, function(frame) return frame.template == "SearchBoxTemplate" end)
+            local function CheckEntry(filter, checked)
+                search:SetText(filter)
+                local checkbox
+                GetList():ForEachFrame(function(row)
+                    checkbox = FindChild(state, row, function(frame) return frame.kind == "CheckButton" end)
+                end)
+                assert(checkbox, "No row for " .. filter)
+                Equal(checkbox:GetChecked(), checked, filter)
+                return checkbox
+            end
+
+            local known = CheckEntry("Inventory is full", true)
+            known:SetChecked(false)
+            known:Click()
+            Equal(Wild.GetErrorMessages("ERR_INV_FULL")[1].hidden, false)
+            Wild.HandleSlashCommand("errors hide 3")
+            CheckEntry("ERR_INV_FULL", true)
+
+            CheckEntry("9000", false)
+            local log = FindChild(state, panel, function(frame) return frame.template == "InputScrollFrameTemplate" end).EditBox
+            Equal(log:GetText(), "A new error.  (ID 9000)")
+            local input = FindChild(state, panel, function(frame) return frame.template == "InputBoxInstructionsTemplate" end)
+            input:SetText("Custom text with  two spaces")
+            input:GetScript("OnEnterPressed")(input)
+            CheckEntry("Custom text", true)
+            Wild.HandleSlashCommand("errors show Custom text with  two spaces")
+            CheckEntry("Custom text", false)
+            Wild.HandleSlashCommand("errors show ERR_INV_FULL")
+            page:OnDefault()
+            CheckEntry("Inventory is full", true)
+            CheckEntry("Custom text", false)
+            Equal(log:GetText(), "A new error.  (ID 9000)", "Keep history when resetting built-in choices")
         end
     end },
     { "general loot roll confirmation is a separate opt-in in both clients", function()

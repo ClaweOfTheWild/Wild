@@ -520,9 +520,7 @@ end
 
 local function CreateAdvancedPage()
     local category, layout = AddPage("Advanced")
-    AddCheckbox(category, "hideErrorText", "Hide On-Screen Error Text",
-        "Hide the game area that shows red errors and yellow notices. Sounds, chat, and popups are unchanged.",
-        "hideerrors")
+    AddCanvas("Error Text", "errorText", { "errorText.shown" }, nil, category)
     AddHeader(layout, "Intent Processing", "Timing values are in seconds. Lower values process items faster.")
     local delays = {
         { "ruleDelay", "Rule delay", "Seconds before advancing to the next intent rule." },

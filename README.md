@@ -414,12 +414,30 @@ window. You can loot again immediately. If you loot manually or Auto-Loot
 cannot take everything, the normal window opens. The Auto-Loot modifier still
 reverses the Auto-Loot setting for that interaction.
 
-## Hide on-screen error text
+## Filter on-screen error text
 
-**Wild > Advanced > Hide On-Screen Error Text** is on by default. It hides the
-entire area that shows red errors and yellow notices. Sounds, chat, popups, and
-loot behavior stay the same. To show the text again, clear the checkbox or enter
-`/wild hideerrors off`.
+Open **Wild > Advanced > Error Text** or enter `/wild errors`. The list contains
+built-in errors and notices from your WoW client. Search by text, message key,
+or ID. Checked messages are hidden. Built-in messages start checked, including
+new types added by a client update. Clear a checkbox to show that text again.
+If you previously disabled the blanket filter, Wild keeps the built-in messages
+from your current client visible when it first upgrades your settings.
+
+Enter the exact text of an additional message and select **Add Custom Text**.
+Matches are case-sensitive. When an unrecognized message appears, Wild adds
+an unchecked entry to the list and records its text and ID in the copyable box.
+The box keeps the most recent 50 distinct text and ID pairs. Messages without
+an ID say **no ID**. Wild cannot read or record text that WoW restricts.
+**Defaults** hides the built-in messages again without deleting your custom
+entries or recent history. Filtering does not change sounds, chat, popups, or
+loot behavior.
+
+Use `/wild errors hide <key or ID>` and `/wild errors show <key or ID>` to set
+individual choices. Use `/wild errors add <exact text>` to hide custom text,
+`/wild errors list [<search>]` to find entries, and `/wild errors recent` to
+see recently discovered messages. Select **Remove** or enter
+`/wild errors remove <exact text>` to remove a custom or discovered entry.
+If an unrecognized message returns after you remove it, Wild adds it again.
 
 ## Confirm loot roll binding prompts
 
@@ -714,6 +732,9 @@ officer's quest list returns after the reward.
 Loot fixtures cover rapid Auto-Loot, the native window for uncollected loot,
 the Need-to-Greed change at Exalted, and optional binding confirmation. Check
 loot-window visibility in both clients and the native group-roll prompt in Forever.
+Error Text fixtures cover catalog defaults, exact custom matches, discovery,
+and shared controls. In each client, check that selected messages render in the
+normal position and that hidden messages still play their normal sounds.
 
 ## Sources
 
