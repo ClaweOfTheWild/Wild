@@ -181,7 +181,7 @@ function Wild.PromptForContainerID()
         if not Wild.OpenSettings("Containers") then return false end
     end
     ShowPrompt("Enter an item ID. Auto-open starts disabled for this ID.", "", function(value)
-        return Wild.SetContainerAutoOpen(value, false, SOURCE)
+        return Wild.SetContainerAutoOpen(value, false)
     end)
     return true
 end

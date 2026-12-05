@@ -1062,6 +1062,23 @@ local tests = {
         Equal(#Wild.GetContainers(), 2)
         assert(state.messages[#state.messages]:find("ID", 1, true))
     end },
+    { "adding a cached container ID refreshes the visible list immediately", function()
+        for _, mode in ipairs({ "retail", "forever" }) do
+            local Wild, state, env = NewEnvironment({ containers = { autoOpenNew = true } }, nil, mode)
+            assert(Wild.SetContainerAutoOpen(100, true))
+            Open(state, "Container List")
+            local existing = assert(Checkbox(state, "Item 100 (ID 100)"))
+            Equal(existing:GetChecked(), true)
+            for _, itemID in ipairs({ 200, 100 }) do
+                Button(state, "Add by Item ID"):Click()
+                Enter(assert(env.GetCurrentKeyBoardFocus()), itemID)
+                local label = ("Item %d (ID %d)"):format(itemID, itemID)
+                local row = assert(Checkbox(state, label), "Missing row for " .. itemID)
+                Equal(row:GetChecked(), false)
+                Equal(Wild.GetSetting("containers.items." .. itemID), false)
+            end
+        end
+    end },
     { "container labels refresh loaded names without changing saved choices or focused ID input", function()
         local Wild, state, env = NewEnvironment()
         env.C_Item.GetItemInfo = function() end
