@@ -2818,19 +2818,39 @@ local function CreateIntentRulesTab(namespace)
     intentScroll:SetPoint("BOTTOMRIGHT", -26, 4)
 
     local intentScrollChild = CreateFrame("Frame")
-    intentScrollChild:SetWidth(intentScroll:GetWidth() or 460)
-    intentScrollChild:SetHeight(1)
+    intentScrollChild:SetSize(460, 1)
     intentScroll:SetScrollChild(intentScrollChild)
-    intentScroll:SetScript("OnSizeChanged", function(self, w)
-        if w and w > 0 then intentScrollChild:SetWidth(w) end
-    end)
 
     local emptyText = intentScrollChild:CreateFontString(nil, "ARTWORK", "GameFontHighlightSmall")
     emptyText:SetPoint("TOPLEFT", 4, -6)
     emptyText:SetText("|cff666666No intents configured. Click 'Add Intent' to create one.|r")
 
+    local SUMMARY_LEFT, SUMMARY_RIGHT = 30, 82
     local intentRows = {}
     local RefreshIntentList
+
+    local function LayoutIntentRows(width)
+        if width <= 0 then return end
+        intentScrollChild:SetWidth(width)
+        local textWidth = math.max(1, width - SUMMARY_LEFT - SUMMARY_RIGHT)
+        local yOffset = 0
+        for _, row in ipairs(intentRows) do
+            if not row:IsShown() then break end
+            row:SetPoint("TOPLEFT", intentScrollChild, "TOPLEFT", 0, -yOffset)
+            row:SetWidth(width)
+            row.text:SetWidth(textWidth)
+            local height = math.max(24, math.ceil(row.text:GetStringHeight()) + 8)
+            row:SetHeight(height)
+            yOffset = yOffset + height + 2
+        end
+        intentScrollChild:SetHeight(math.max(1, yOffset))
+        listFrame:SetHeight(math.max(30, math.min(yOffset + 8, 300)))
+        UpdateIntentsScrollHeight()
+    end
+
+    intentScroll:HookScript("OnSizeChanged", function(_, width)
+        if width ~= intentScrollChild:GetWidth() then LayoutIntentRows(width) end
+    end)
 
     -- Add Intent button
     local addBtn = CreateFrame("Button", nil, sc, "UIPanelButtonTemplate")
@@ -4687,20 +4707,18 @@ local function CreateIntentRulesTab(namespace)
         local intents = Wild.db and Wild.db.intents or {}
         emptyText:SetShown(#intents == 0)
 
-        local yOffset = 0
         for i, intent in ipairs(intents) do
             local row = intentRows[i]
             if not row then
                 row = CreateFrame("Frame", nil, intentScrollChild)
-                row:SetHeight(24)
                 row.enableBtn = CreateFrame("CheckButton", nil, row, "InterfaceOptionsCheckButtonTemplate")
                 row.enableBtn:SetPoint("LEFT", 2, 0)
                 row.enableBtn:SetScale(0.75)
                 row.enableBtn.Text:SetText("")
                 row.text = row:CreateFontString(nil, "ARTWORK", "GameFontHighlightSmall")
-                row.text:SetPoint("LEFT", row.enableBtn, "RIGHT", 4, 0)
-                row.text:SetPoint("RIGHT", row, "RIGHT", -82, 0)
+                row.text:SetPoint("LEFT", SUMMARY_LEFT, 0)
                 row.text:SetJustifyH("LEFT")
+                row.text:SetNonSpaceWrap(true)
                 row.upBtn = CreateFrame("Button", nil, row)
                 row.upBtn:SetSize(16, 16)
                 row.upBtn:SetPoint("RIGHT", -62, 0)
@@ -4736,8 +4754,6 @@ local function CreateIntentRulesTab(namespace)
                 intentRows[i] = row
             end
 
-            row:SetPoint("TOPLEFT", intentScrollChild, "TOPLEFT", 0, -yOffset)
-            row:SetPoint("RIGHT", intentScrollChild, "RIGHT", 0, 0)
             row.text:SetText(Wild.GetIntentSummary(intent))
             row.enableBtn:SetChecked(intent.enabled ~= false)
 
@@ -4774,14 +4790,10 @@ local function CreateIntentRulesTab(namespace)
             end)
 
             row:Show()
-            yOffset = yOffset + 26
         end
 
-        intentScrollChild:SetHeight(math.max(1, yOffset))
-        listFrame:SetHeight(math.max(30, math.min(yOffset + 8, 300)))
-        local containerWidth = intentScroll:GetWidth()
-        if containerWidth > 0 then intentScrollChild:SetWidth(containerWidth) end
-        UpdateIntentsScrollHeight()
+        local width = intentScroll:GetWidth()
+        LayoutIntentRows(width > 0 and width or intentScrollChild:GetWidth())
     end
 
     panel:SetScript("OnShow", function()

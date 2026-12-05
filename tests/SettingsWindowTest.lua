@@ -1972,6 +1972,71 @@ local tests = {
         AssertGap(action, source, "Action to From")
         AssertGap(source, target, "From to To")
     end },
+    { "intent summaries reflow without overlap when the settings workspace width changes", function()
+        local intents = {}
+        for index = 1, 5 do
+            intents[index] = {
+                action = "hold", target = "character", enabled = true,
+                actors = {
+                    { value = "Gathering Characters " .. index },
+                    { value = "Crafting and Auction Characters" },
+                    { value = "Personal Bank Collectors", exclude = true },
+                },
+                groups = {
+                    { kind = "gold", gold = 5000 },
+                    { kind = "item", itemID = 101, count = 200 },
+                    { kind = "item", itemID = 102, count = 350 },
+                },
+            }
+        end
+        intents[6] = { action = "restock", itemID = 42, count = 1 }
+        local Wild, state, _, _, Load = NewEnvironment({ intents = intents })
+        Load("Conditions.lua")
+        local window = Open(state, "Intent Rules")
+        local rows = {}
+        for index, intent in ipairs(Wild.db.intents) do
+            local summary = Wild.GetIntentSummary(intent)
+            local row = assert(FindChild(state, window, function(frame)
+                return frame:IsVisible() and HasRegionText(frame, summary)
+            end), "Missing visible intent summary " .. index)
+            rows[index] = row
+            for _, label in ipairs({ row:GetRegions() }) do
+                if label:GetText() == summary and intent.action == "hold" then
+                    label.GetStringHeight = function(self)
+                        -- Model a long summary that needs more lines in a narrower viewport.
+                        return self:GetWidth() >= 450 and 36 or 78
+                    end
+                end
+            end
+        end
+        Equal(#rows, 6)
+        local body = rows[1]:GetParent()
+        local viewport = body:GetParent()
+        local original = Copy(Wild.db)
+        local function Resize(width, summaryHeight)
+            viewport:SetWidth(width)
+            viewport:GetScript("OnSizeChanged")(viewport, width, viewport:GetHeight())
+            local bottom = 0
+            for index, row in ipairs(rows) do
+                local height = row:GetHeight()
+                assert(height >= (index < #rows and summaryHeight or 12),
+                    "Intent row must contain its complete wrapped summary")
+                local _, _, _, _, y = row:GetPoint()
+                assert(-y >= bottom, "Intent rows must not overlap")
+                bottom = -y + height
+            end
+            assert(body:GetHeight() >= bottom, "The scroll child must include the last row")
+            return rows[1]:GetHeight(), body:GetHeight()
+        end
+        local wideRow, wideBody = Resize(570, 36)
+        local narrowRow, narrowBody = Resize(490, 78)
+        assert(narrowRow > wideRow and narrowBody > wideBody, "The list must grow to fit a narrower viewport")
+        assert(viewport:GetParent():GetHeight() < narrowBody, "Long lists remain scrollable")
+        local restoredRow, restoredBody = Resize(570, 36)
+        Equal(restoredRow, wideRow)
+        Equal(restoredBody, wideBody)
+        Same(Wild.db, original)
+    end },
     { "transfer menus rebuild exclusions from the current draft without changing saved rules", function()
         local Wild, state, env, _, Load = NewEnvironment()
         Load("Conditions.lua")

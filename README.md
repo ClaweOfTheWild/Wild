@@ -745,7 +745,8 @@ routing, or taint in WoW. On an isolated Retail and Forever installation:
    that game controls outside it still work and pending game settings stay intact.
 2. Change the UI scale and verify that Close, the navigation, the editors, and
    the command list remain visible or scrollable. Check the icon, title font,
-   and text contrast.
+   and text contrast. Check that long Intent Rules summaries wrap without
+   hiding other rows.
 3. Copy a command, edit an exact number, and use page Defaults. Verify that
    capture cancels when you leave Dialog Key or enter combat, tooltip previews
    follow the window, and Forever omits Retail-only controls.
