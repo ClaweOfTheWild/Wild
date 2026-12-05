@@ -19,21 +19,22 @@ class ReleaseWorkflowTests(unittest.TestCase):
             (ROOT / ".github/workflows/release-checks.yml").read_text(encoding="utf-8")
         )
 
-    def test_only_closed_pull_requests_to_main_can_trigger_publication(self):
+    def test_only_an_ordinary_push_to_main_can_publish(self):
         self.assertEqual(
             self.release["on"],
-            {"pull_request_target": {"types": ["closed"], "branches": ["main"]}},
+            {"push": {"branches": ["main"]}},
         )
         guard = " ".join(self.release["jobs"]["release"]["if"].split())
         self.assertEqual(
             guard,
             "github.repository == 'ClaweOfTheWild/Wild' && "
-            "github.event.pull_request.merged == true && "
-            "github.event.pull_request.base.ref == 'main' && "
-            "github.event.pull_request.base.repo.full_name == 'ClaweOfTheWild/Wild'",
+            "github.ref == 'refs/heads/main' && "
+            "github.event.created == false && "
+            "github.event.deleted == false && "
+            "github.event.forced == false",
         )
 
-    def test_queue_preserves_multiple_pending_merges_without_cancellation(self):
+    def test_queue_preserves_multiple_pending_pushes_without_cancellation(self):
         self.assertEqual(
             self.release["concurrency"],
             {
@@ -43,10 +44,10 @@ class ReleaseWorkflowTests(unittest.TestCase):
             },
         )
 
-    def test_publisher_runs_only_trusted_base_code_with_step_scoped_token(self):
+    def test_publisher_runs_the_pushed_commit_with_a_step_scoped_token(self):
         self.assertEqual(self.release["permissions"], {})
         job = self.release["jobs"]["release"]
-        self.assertEqual(job["permissions"], {"contents": "write"})
+        self.assertEqual(job["permissions"], {"contents": "write", "pull-requests": "read"})
         self.assertNotIn("env", job)
         checkout, publish = job["steps"]
         self.assertRegex(checkout["uses"], r"^actions/checkout@[0-9a-f]{40}$")

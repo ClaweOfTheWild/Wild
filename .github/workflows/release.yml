@@ -1,34 +1,34 @@
 ---
 name: Publish release
 
-# Closed-PR metadata only; never execute the fork head or PR merge ref.
-'on':  # zizmor: ignore[dangerous-triggers]
-  pull_request_target:
-    types: [closed]
+'on':
+  push:
     branches: [main]
 
 permissions: {}
 
 concurrency:
   group: wild-github-release
-  # Keep all pending merges, up to GitHub's documented 100-run limit.
+  # Keep all pending pushes, up to GitHub's documented 100-run limit.
   queue: max
   cancel-in-progress: false
 
 jobs:
   release:
-    name: Publish merged PR
+    name: Publish main commit
     if: >-
       github.repository == 'ClaweOfTheWild/Wild' &&
-      github.event.pull_request.merged == true &&
-      github.event.pull_request.base.ref == 'main' &&
-      github.event.pull_request.base.repo.full_name == 'ClaweOfTheWild/Wild'
+      github.ref == 'refs/heads/main' &&
+      github.event.created == false &&
+      github.event.deleted == false &&
+      github.event.forced == false
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     permissions:
       contents: write
+      pull-requests: read
     steps:
-      - name: Check out trusted base code
+      - name: Check out the pushed main commit
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
         with:
           ref: ${{ github.sha }}
