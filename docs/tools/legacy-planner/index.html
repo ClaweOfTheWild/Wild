@@ -1,0 +1,1079 @@
+<!doctype html>
+<html lang="en-US">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="dark">
+  <title>Legacy Point Planner | World of Warcraft: Forever</title>
+  <link rel="icon" type="image/png" href="../../assets/wild.png">
+  <link rel="stylesheet" href="../../assets/site.css">
+  <style>
+    :root {
+      --blue: #adcaef;
+      --mono: ui-monospace, Consolas, monospace;
+      font: 14px/1.5 system-ui, sans-serif;
+      scroll-padding-top: 14px;
+    }
+
+    *, *::before, *::after { box-sizing: border-box; }
+    [hidden] { display: none !important; }
+    h1, h2, h3, h4, p { margin: 0; }
+    button, input { font: inherit; }
+    button { color: inherit; cursor: pointer; }
+    button:disabled { cursor: default; }
+    .sr-only {
+      position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px;
+      overflow: hidden; clip-path: inset(50%); white-space: nowrap; border: 0;
+    }
+    .wrap { width: min(1512px, calc(100% - clamp(28px, 6vw, 88px))); margin-inline: auto; }
+    .glyph {
+      display: inline-block; width: 1em; height: 1em; flex: none;
+      fill: none; stroke: currentColor; stroke-width: 1.6;
+      stroke-linecap: round; stroke-linejoin: round; vertical-align: middle;
+    }
+    .eyebrow { font-size: .76rem; font-weight: 750; letter-spacing: .13em; text-transform: uppercase; }
+    .quiet { color: var(--quiet); }
+    .square {
+      display: grid; place-items: center; width: 38px; height: 38px; padding: 0;
+      border: 1px solid var(--line); border-radius: 8px; background: var(--raised); font-size: 19px;
+    }
+    .square:hover:not(:disabled) { border-color: var(--accent); color: var(--accent); }
+    .square:disabled { color: #999e9a; background: var(--panel); }
+    .icon-box {
+      display: grid; flex: none; place-items: center; width: 34px; height: 34px;
+      border: 1px solid color-mix(in srgb, var(--tone, var(--accent)) 30%, var(--line));
+      border-radius: 8px; color: var(--tone, var(--accent));
+      background: color-mix(in srgb, var(--tone, var(--accent)) 9%, var(--ground)); font-size: 22px;
+    }
+
+    .masthead { position: relative; isolation: isolate; overflow: hidden; }
+    .project-nav { padding-block: 4px; border-bottom: 1px solid #8ba48b40; }
+    .project-nav .back-arrow { color: var(--accent); }
+    .contours {
+      position: absolute; inset: 0 0 0 auto; z-index: -1; width: min(66%, 900px); height: 100%;
+      color: var(--accent-muted); opacity: .08; pointer-events: none;
+    }
+    .hero {
+      display: grid; grid-template-columns: minmax(0, 1fr) clamp(290px, 32vw, 389px);
+      grid-template-areas: "intro earned" "rewards earned"; grid-template-rows: min-content auto;
+      align-items: start; gap: 14px clamp(18px, 5vw, 70px); padding-block: 26px;
+    }
+    .hero-intro { grid-area: intro; }
+    .identity { display: flex; gap: 16px; align-items: center; }
+    .crest {
+      display: grid; width: clamp(45px, 5.3vw, 76px); aspect-ratio: 1; flex: none;
+      place-items: center; border: 1px solid var(--moon-edge); border-radius: 21%;
+      background: linear-gradient(150deg, var(--moon-raised), var(--moon-deep)); color: var(--accent);
+      font-size: clamp(30px, 3.8vw, 52px);
+    }
+    .game { color: var(--accent); }
+    .game span { color: var(--quiet); }
+    h1 { font: 400 clamp(2.3rem, 4.1vw, 4.25rem)/1.03 var(--serif); letter-spacing: -.035em; }
+    .intro { max-width: 56ch; margin: 13px 0 0; color: var(--quiet); }
+    .earned-box {
+      grid-area: earned; align-self: center;
+      padding: 12px 15px 10px; border: 1px solid var(--moon-edge); border-radius: 14px;
+      background: var(--moon-deep); box-shadow: 0 5px 22px #1019148a;
+    }
+    .earned-heading, .character-budget { display: flex; align-items: baseline; justify-content: space-between; gap: 10px; }
+    .earned-heading label, .character-budget { font-weight: 720; }
+    .account-total-note, .account-cap-note { color: var(--accent-muted); font-size: .85rem; }
+    .earned-value, .character-value { white-space: nowrap; color: var(--quiet); font: .94rem var(--mono); }
+    .earned-value strong, .character-value strong { color: var(--accent); }
+    .earned-value strong { font-size: 1.6rem; }
+    .earned-controls { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: 10px; margin-top: 6px; }
+    .earned-controls .square { border-color: var(--moon-edge); background: var(--moon-panel); }
+    .earned-controls .square:hover:not(:disabled) { border-color: var(--accent); }
+    #earned-points { width: 100%; height: 38px; margin: 0; appearance: none; background: transparent; cursor: pointer; }
+    #earned-points::-webkit-slider-runnable-track {
+      height: 6px; border-radius: 4px; background: linear-gradient(90deg, var(--accent) var(--amount, 0%), var(--moon-edge) 0);
+    }
+    #earned-points::-moz-range-track {
+      height: 6px; border-radius: 4px; background: linear-gradient(90deg, var(--accent) var(--amount, 0%), var(--moon-edge) 0);
+    }
+    #earned-points::-webkit-slider-thumb {
+      width: 20px; height: 20px; margin-top: -7px; appearance: none;
+      border: 2px solid var(--moon-deep); border-radius: 50%; background: var(--accent); box-shadow: 0 0 0 1px var(--accent-muted);
+    }
+    #earned-points::-moz-range-thumb {
+      width: 17px; height: 17px;
+      border: 2px solid var(--moon-deep); border-radius: 50%; background: var(--accent); box-shadow: 0 0 0 1px var(--accent-muted);
+    }
+    .earned-scale {
+      position: relative; height: 1.15em; margin: 2px 58px 0;
+      color: var(--accent-muted); font: .85rem var(--mono);
+    }
+    .earned-scale span { position: absolute; left: var(--tick); transform: translateX(-50%); }
+    .character-budget { margin-top: 8px; padding-top: 6px; border-top: 1px solid var(--moon-edge); }
+    .account-breakdown { margin-top: 7px; color: var(--quiet); font-size: .85rem; }
+    .account-breakdown summary { color: var(--accent); font-weight: 700; cursor: pointer; }
+    .account-breakdown p { margin-top: 5px; }
+    .point-sources {
+      display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 3px 12px;
+      padding-block: 4px; margin: 4px 0; border-block: 1px solid var(--moon-edge);
+    }
+    .point-sources div { display: flex; justify-content: space-between; gap: 5px; }
+    .point-sources dd { margin: 0; color: var(--accent); font: 700 .85rem/1.5 var(--mono); }
+    .reward-track { grid-area: rewards; container-type: inline-size; width: min(100%, 660px); }
+    .reward-track h2 { color: var(--accent); }
+    .account-rewards {
+      display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 5px;
+      margin: 5px 0; padding: 0; list-style: none;
+    }
+    .account-rewards li {
+      display: grid; grid-template-rows: auto minmax(2.25em, 1fr) auto; align-items: start; gap: 2px;
+      padding: 5px 7px; border: 1px dashed #7a8078; border-radius: 6px; background: var(--panel);
+    }
+    .account-rewards li[data-reached="true"] { border-style: solid; border-color: var(--moon-edge); background: var(--moon-panel); }
+    .reward-tier { color: var(--quiet); font-size: .79rem; }
+    .reward-threshold { color: var(--accent); font: 700 .9rem var(--mono); }
+    .reward-name { font-size: .91rem; font-weight: 670; line-height: 1.15; overflow-wrap: anywhere; }
+    .reward-note { color: var(--quiet); font-size: .85rem; }
+    @container (max-width: 510px) {
+      .account-rewards { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    }
+
+    .workspace {
+      display: grid; grid-template-columns: 218px minmax(0, 1fr) 304px;
+      grid-template-areas: "goals trees plan"; align-items: start;
+      gap: clamp(14px, 1.5vw, 24px); margin-block: 24px 36px;
+    }
+    #play-goals { grid-area: goals; }
+    #trees { grid-area: trees; min-width: 0; }
+    #point-order { grid-area: plan; }
+    .rail { min-width: 0; padding: 13px; background: var(--panel); border: 1px solid var(--line); border-radius: 14px; }
+    .section-head, .heading-group { display: flex; align-items: center; gap: 9px; }
+    .section-head { flex-wrap: wrap; justify-content: space-between; margin-bottom: 11px; }
+    .section-head h2 { font: 400 1.62rem/1.12 var(--serif); }
+    .section-index {
+      padding: 3px 5px; border: 1px solid var(--moon-edge); border-radius: 5px;
+      color: var(--accent); background: var(--moon-deep); font: 700 .78rem var(--mono);
+    }
+    fieldset { min-width: 0; margin: 0; padding: 0; border: 0; }
+    #goals-title { font-size: 1.45rem; }
+    .goal-help { color: var(--quiet); font-size: .85rem; }
+    #goal-instruction { color: var(--ink); font-weight: 670; }
+    .goal-help details { margin-top: 5px; }
+    .goal-help summary { cursor: pointer; color: var(--accent); }
+    .goal-help details p { margin-top: 5px; }
+    .goal-toolbar { display: flex; align-items: center; flex-wrap: wrap; justify-content: space-between; gap: 5px 10px; margin: 9px 0 6px; }
+    .goal-reset {
+      min-height: 27px; padding: 2px 6px; border: 1px solid var(--line); border-radius: 5px;
+      background: var(--ground); color: var(--accent); font-size: .82rem; font-weight: 650;
+    }
+    .goal-reset:hover:not([aria-disabled="true"]) { border-color: var(--accent); }
+    .goal-storage-note { margin: 0 0 7px; color: var(--quiet); font-size: .82rem; }
+    .goal-list { display: grid; gap: 5px; margin: 0; padding: 0; list-style: none; }
+    .goal-row { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: stretch; gap: 4px; min-width: 0; }
+    .goal-option { position: relative; min-width: 0; }
+    .goal-face {
+      display: flex; flex-direction: column; justify-content: center; gap: 4px; height: 100%; min-height: 63px;
+      padding: 5px 6px; border: 1px solid var(--line); border-radius: 7px; background: var(--ground); cursor: pointer;
+    }
+    .goal-face:hover { background: var(--raised); }
+    .goal-option input:checked + .goal-face {
+      border-color: var(--moon-edge); box-shadow: inset 3px 0 var(--accent); background: var(--moon-panel);
+    }
+    .goal-option input:focus-visible + .goal-face { outline: 2px solid var(--accent); outline-offset: 1px; }
+    .goal-meta { display: flex; align-items: baseline; justify-content: space-between; flex-wrap: wrap; gap: 2px 4px; line-height: 1; }
+    .goal-position { color: var(--quiet); font: .78rem var(--mono); }
+    .goal-row[data-primary="true"] .goal-position { color: var(--accent); font-weight: 750; text-transform: uppercase; }
+    .goal-view { display: none; padding: 1px 3px; border: 1px solid var(--moon-edge); border-radius: 3px; font-size: .74rem; font-weight: 700; }
+    .goal-option input:checked + .goal-face .goal-view { display: inline; }
+    .goal-line { display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: center; gap: 5px; }
+    .goal-face .icon-box { width: 24px; height: 24px; border-radius: 5px; font-size: 16px; }
+    .goal-name { display: block; font-size: .95rem; font-weight: 720; line-height: 1.15; overflow-wrap: anywhere; }
+    .goal-hint { display: block; margin-top: 2px; color: var(--quiet); font-size: .79rem; line-height: 1.15; overflow-wrap: anywhere; }
+    .goal-moves { display: flex; flex-direction: column; justify-content: center; gap: 3px; }
+    .goal-move { width: 29px; height: 29px; border-radius: 6px; font-size: 15px; }
+    .goal-move[data-move="-1"] .glyph { transform: rotate(-90deg); }
+    .goal-move[data-move="1"] .glyph { transform: rotate(90deg); }
+    .goal-move[aria-disabled="true"], .goal-reset[aria-disabled="true"] {
+      border-color: var(--line); background: var(--panel); color: #999e9a; cursor: default;
+    }
+    .jump-order, .jump-trees { display: none; }
+
+    .tree-nav { display: flex; flex-wrap: wrap; gap: 7px; }
+    .tree-nav a {
+      padding: 4px 7px; border: 1px solid var(--line); border-radius: 6px; color: var(--ink);
+      background: var(--panel); font-size: .86rem; text-decoration: none;
+    }
+    .tree-nav a:hover { border-color: var(--accent); text-decoration: underline; }
+    .tree-nav .glyph { color: var(--tone); margin-right: 4px; }
+    .build-card {
+      display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 6px 12px;
+      padding: 12px 14px; border: 1px solid var(--moon-edge); border-radius: 11px;
+      background: linear-gradient(105deg, var(--moon-panel), var(--panel) 80%);
+    }
+    .build-card .eyebrow { color: var(--accent); }
+    .build-card h3 { margin-top: 2px; font: 400 1.65rem/1.16 var(--serif); }
+    .build-card p:not(.eyebrow) { grid-column: 1 / -1; color: var(--quiet); font-size: .94rem; }
+    .calculator { font-size: .86rem; font-weight: 650; }
+    .calculator .glyph { margin-left: 2px; }
+    .key { display: flex; flex-wrap: wrap; gap: 4px 14px; padding: 10px 2px; color: var(--quiet); font-size: .83rem; }
+    .key > span:last-child { flex-basis: 100%; }
+    .state { display: inline-flex; align-items: center; gap: 4px; font-size: .81rem; line-height: 1.15; }
+    .state::before { content: ""; display: block; width: .75em; height: .68em; flex: none; }
+    .state[data-state="spent"]::before {
+      width: .8em; height: .45em; border: solid currentColor; border-width: 0 0 2px 2px; transform: translateY(-1px) rotate(-45deg);
+    }
+    .state[data-state="next"] { color: var(--accent); font-weight: 750; }
+    .state[data-state="next"]::before { width: 0; height: 0; border-block: .37em solid transparent; border-left: .58em solid currentColor; }
+    .state[data-state="later"]::before { border: 1px dashed currentColor; border-radius: 1px; }
+    .state[data-state="none"]::before { height: 0; border-top: 1px solid currentColor; }
+
+    #tree-list { display: grid; gap: 14px; }
+    [data-tree="adventure"] { --tone: var(--accent); }
+    [data-tree="professions"] { --tone: var(--green); }
+    [data-tree="resourcefulness"] { --tone: var(--blue); }
+    .tree {
+      container-type: inline-size; min-width: 0; overflow: hidden; border: 1px solid var(--line);
+      border-radius: 14px; background: var(--panel);
+    }
+    .tree-header {
+      display: flex; align-items: center; gap: 10px; min-height: 63px; padding: 11px 14px;
+      background: linear-gradient(110deg, color-mix(in srgb, var(--tone) 10%, var(--panel)), var(--panel) 59%);
+      border-bottom: 1px solid var(--line);
+    }
+    .tree-header .icon-box { width: 39px; height: 39px; font-size: 25px; }
+    .tree-header h3 { color: var(--tone); font: 400 1.63rem/1.05 var(--serif); overflow-wrap: anywhere; }
+    .tree-header p { color: var(--quiet); font-size: .84rem; }
+    .tree-spend {
+      margin-left: auto; text-align: right; color: var(--quiet);
+      white-space: nowrap; font-size: .77rem; line-height: 1.32;
+    }
+    .tree-spend strong { display: block; color: var(--ink); font: 700 .95rem var(--mono); }
+    .tree-board { padding: 10px 14px 12px; }
+    .tier-heads, .perk-map {
+      --arrow-lane: clamp(18px, 5cqw, 39px);
+      display: grid; grid-template-columns: minmax(0, 1fr) var(--arrow-lane) minmax(0, 1fr) var(--arrow-lane) minmax(0, 1fr);
+    }
+    .tier-heads { margin-bottom: 8px; }
+    .tier-heads span { grid-column: var(--column); padding: 0 1px 4px; border-bottom: 1px solid var(--line); color: var(--quiet); }
+    .perk-map { grid-template-rows: repeat(4, minmax(75px, auto)); row-gap: 7px; }
+    .perk {
+      position: relative; display: grid; grid-template-columns: auto minmax(0, 1fr); grid-template-rows: auto 1fr auto;
+      grid-column: var(--column); grid-row: var(--row); align-items: center; gap: 3px 7px; min-width: 0;
+      padding: 6px 7px; border: 1px solid #4c5554; border-radius: 8px;
+      background: #222728; color: var(--ink); text-align: left;
+    }
+    .perk:hover, .perk[aria-expanded="true"] { border-color: var(--tone); }
+    .perk[aria-expanded="true"] .perk-name { text-decoration: underline; text-underline-offset: .2em; }
+    .perk[data-state="spent"] { background: color-mix(in srgb, var(--tone) 10%, var(--panel)); border-color: #687967; }
+    .perk[data-state="later"] { border-style: dashed; border-color: #879389; }
+    .perk[data-state="next"] { border-color: var(--accent); box-shadow: inset 0 0 0 1px var(--accent); background: var(--moon-panel); }
+    .perk[data-state="none"] .icon-box { color: #b9c2bb; background: #262d2d; border-color: #505957; }
+    .perk .icon-box { width: 29px; height: 29px; font-size: 19px; border-radius: 6px; }
+    .perk-name { display: block; font-size: .98rem; font-weight: 710; line-height: 1.15; overflow-wrap: anywhere; }
+    .perk-blurb { grid-column: 1 / -1; color: var(--quiet); font-size: .82rem; line-height: 1.13; }
+    .perk-bottom { display: flex; grid-column: 1 / -1; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 4px; }
+    .ranks { display: inline-flex; align-items: center; gap: 5px; font: 700 .85rem var(--mono); }
+    .rank-pips { display: inline-flex; gap: 2px; }
+    .rank-pips i { display: block; width: 4px; height: 8px; border: 1px solid #71807b; border-radius: 1px; }
+    .rank-pips i[data-state="spent"] { border-color: var(--tone); background: var(--tone); }
+    .rank-pips i[data-state="next"] { border-color: var(--accent); box-shadow: 0 0 0 1px var(--moon-edge); }
+    .rank-pips i[data-state="later"] { border-style: dashed; }
+    .perk-status { color: var(--quiet); }
+    .compact-gate { display: none; }
+    .map-edge {
+      display: flex; align-items: center; min-width: 0; padding-inline: 3px;
+      grid-row: var(--row); grid-column: var(--from) / var(--to); color: #98a09b;
+    }
+    .map-edge[data-planned="true"] { color: var(--tone); }
+    .map-edge::before { content: ""; flex: 1; height: 1px; background: currentColor; }
+    .map-edge::after { content: ""; border-block: 4px solid transparent; border-left: 6px solid currentColor; }
+    .tree-footer {
+      display: flex; align-items: center; flex-wrap: wrap; gap: 5px 8px; padding: 7px 14px;
+      border-top: 1px solid var(--line); color: var(--quiet); background: var(--ground); font-size: .82rem;
+    }
+    .future-tail { display: inline-flex; align-items: center; gap: 5px; }
+    .future-slot { padding: 2px 5px; border: 1px dashed #727e78; border-radius: 5px; white-space: nowrap; }
+    .future-slot .glyph { margin-right: 3px; }
+    .perk-details {
+      padding: 12px; margin: 0 14px 12px; border: 1px solid #687671; border-left: 3px solid var(--tone);
+      border-radius: 8px; background: var(--raised); overflow-wrap: anywhere;
+    }
+    .perk-details header { display: flex; justify-content: space-between; align-items: flex-start; gap: 7px; }
+    .perk-details h4 { margin: 1px 0 7px; color: var(--tone); font: 400 1.58rem/1.1 var(--serif); }
+    .perk-details .square { width: 30px; height: 30px; font-size: 16px; }
+    .rank-effects { display: flex; flex-wrap: wrap; gap: 5px; margin: 9px 0; padding: 0; list-style: none; }
+    .rank-effects li {
+      padding: 2px 6px; border: 1px solid #5c6862; border-radius: 5px;
+      background: var(--panel); font-size: .86rem;
+    }
+    .rank-effects strong { margin-right: 3px; color: var(--tone); }
+    .requirements, .detail-plan { margin-top: 3px; color: var(--quiet); font-size: .87rem; }
+
+    .order-summary { margin: 0 0 8px; color: var(--quiet); font-size: .88rem; }
+    .order-summary strong { color: var(--ink); }
+    .progress-markers { display: grid; grid-template-columns: repeat(16, 1fr); gap: 3px; margin: 0 0 11px; }
+    .progress-markers i { height: 6px; border: 1px solid #69726b; border-radius: 2px; }
+    .progress-markers i[data-state="spent"] { border-color: var(--accent); background: var(--accent); }
+    .progress-markers i[data-state="next"] { border-color: var(--accent); border-style: dashed; }
+    .next-card {
+      display: flex; align-items: center; justify-content: space-between; gap: 8px; min-height: 66px;
+      padding: 7px 9px; margin-bottom: 8px; border: 1px solid var(--moon-edge); border-radius: 8px; background: var(--moon-panel);
+    }
+    .next-card .eyebrow { color: var(--accent); }
+    #next-title { font-size: 1rem; font-weight: 750; line-height: 1.2; }
+    #next-detail { margin-top: 2px; color: var(--accent-muted); font-size: .84rem; }
+    #inspect-next { width: 32px; height: 32px; flex: none; border-color: var(--moon-edge); background: var(--moon-raised); font-size: 16px; }
+    #plan-order {
+      display: grid; gap: 3px; max-height: clamp(260px, calc(100dvh - 335px), 760px);
+      overflow: auto; padding: 1px 5px 1px 1px; margin: 0; list-style: none;
+      scrollbar-width: thin; scrollbar-color: var(--moon-edge) var(--panel);
+    }
+    .step {
+      display: grid; grid-template-columns: 23px 27px minmax(0, 1fr); align-items: center; gap: 7px;
+      min-height: 43px; padding: 5px; border: 1px solid #343c3b; border-radius: 6px; background: #202526;
+    }
+    .step[data-state="spent"] { border-left: 2px solid #a1b68e; }
+    .step[data-state="next"] { border: 1px solid var(--accent); background: var(--moon-panel); }
+    .step-number { color: var(--quiet); text-align: center; font: .9rem var(--mono); }
+    .step[data-state="next"] .step-number { color: var(--accent); font-weight: 750; }
+    .step .icon-box { width: 27px; height: 27px; border-radius: 6px; font-size: 17px; }
+    .step-title { display: block; font-weight: 680; font-size: .95rem; line-height: 1.17; }
+    .step-meta {
+      display: flex; align-items: baseline; flex-wrap: wrap; gap: 1px 7px; margin-top: 2px;
+      color: var(--quiet); font-size: .8rem; line-height: 1.18;
+    }
+    .step-state { margin-left: auto; }
+
+    .site-footer {
+      display: flex; align-items: baseline; justify-content: space-between; flex-wrap: wrap; gap: 5px 18px;
+      padding-block: 13px 24px; border-top: 1px solid var(--line); color: var(--quiet); font-size: .86rem;
+    }
+    .site-footer nav { display: flex; flex-wrap: wrap; gap: 3px 12px; }
+
+    @media (min-width: 1180px) and (min-height: 730px) {
+      #play-goals { position: sticky; top: 14px; max-height: calc(100dvh - 28px); overflow: auto; scrollbar-width: thin; }
+    }
+    @media (min-width: 880px) and (min-height: 650px) {
+      #point-order { position: sticky; top: 14px; }
+    }
+    @media (max-width: 1179px) {
+      .workspace { grid-template-columns: minmax(0, 1fr) 283px; grid-template-areas: "goals goals" "trees plan"; }
+      .goal-list { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+      .goal-moves { flex-direction: row; align-items: center; }
+    }
+    @media (max-width: 879px) {
+      .workspace { grid-template-columns: minmax(0, 1fr); grid-template-areas: "goals" "trees" "plan"; }
+      .goal-list { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+      .jump-order, .jump-trees { display: inline; font-weight: 650; }
+      #plan-order { max-height: none; overflow: visible; padding-right: 1px; }
+    }
+    @media (max-width: 665px) {
+      .hero {
+        grid-template-columns: minmax(0, 1fr); grid-template-areas: "intro" "earned" "rewards";
+        grid-template-rows: auto; gap: 14px; padding-block: 19px;
+      }
+      .contours { width: 100%; }
+      .workspace { margin-top: 15px; }
+      .goal-list { grid-template-columns: minmax(0, 1fr); }
+      .build-card { padding-inline: 10px; }
+      .tree-header { padding-inline: 10px; }
+    }
+    @media (max-width: 665px), (pointer: coarse) {
+      .goal-move { width: 44px; height: 44px; font-size: 18px; }
+    }
+    @media (max-width: 420px) {
+      .identity { gap: 10px; }
+      .game { font-size: .68rem; }
+      .tree-nav { width: 100%; gap: 4px; }
+      .tree-nav a { padding-inline: 5px; }
+    }
+    @container (max-width: 515px) {
+      .tier-heads, .map-edge { display: none; }
+      .tree-board { padding-inline: 10px; }
+      .perk-map { grid-template-columns: repeat(2, minmax(0, 1fr)); grid-template-rows: none; gap: 6px; }
+      .perk { grid-area: auto; grid-template-rows: none; align-content: start; }
+      .compact-gate {
+        display: block; grid-column: 1 / -1; margin-bottom: 2px;
+        color: var(--quiet); font-size: .79rem; line-height: 1.15;
+      }
+      .compact-gate .glyph { margin-right: 2px; }
+      .perk-details { margin-inline: 10px; }
+    }
+    @media (forced-colors: active) {
+      #earned-points { appearance: auto; }
+      .rank-pips i[data-state="spent"], .progress-markers i[data-state="spent"] { forced-color-adjust: none; }
+      .perk[data-state="next"], .step[data-state="next"], .goal-option input:checked + .goal-face { outline: 2px solid Highlight; outline-offset: -2px; }
+    }
+  </style>
+</head>
+<body>
+  <svg aria-hidden="true" width="0" height="0" style="position:absolute" xmlns="http://www.w3.org/2000/svg">
+    <defs>
+      <symbol id="i-crest" viewBox="0 0 24 24"><path d="M12 2 21 6v6c0 5-4 8-9 10-5-2-9-5-9-10V6zM12 6l1.6 4.3L18 12l-4.4 1.6L12 18l-1.6-4.4L6 12l4.4-1.7z"/><path d="M12 10.8v2.4M10.8 12h2.4"/></symbol>
+      <symbol id="i-adventure" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="m15.5 8.5-2 5-5 2 2-5zM12 3v2m0 14v2M3 12h2m14 0h2"/></symbol>
+      <symbol id="i-professions" viewBox="0 0 24 24"><path d="M3 8h16l2 2-4 3h-4v3l3 2v2H6v-2l3-2v-3H6L3 10zM10 4h4m-2-1v2"/></symbol>
+      <symbol id="i-resourcefulness" viewBox="0 0 24 24"><path d="M6 7V5l6-2 6 2v2m1 3 2 2-2 7-7 2-7-2-2-7 2-2zm-7 3v5m-2.5-2.5h5"/></symbol>
+      <symbol id="i-well-rested" viewBox="0 0 24 24"><path d="M15 18A8 8 0 0 1 8 5a8 8 0 1 0 10 10 8 8 0 0 1-3 3zM16 3v6m-3-3h6m.5 4v3m-1.5-1.5h3"/></symbol>
+      <symbol id="i-thrill" viewBox="0 0 24 24"><path d="M4 12C-.5 6 7 2 12 7c5-5 12.5-1 8 5l-8 8-6-6"/><path d="M3 12h6l1.5-3 2.5 6 1.5-3H21"/></symbol>
+      <symbol id="i-high-alert" viewBox="0 0 24 24"><path d="M2 12s3.5-6 10-6 10 6 10 6-3.5 6-10 6S2 12 2 12zm10-8V2m5 3 1-2M7 5 6 3"/><circle cx="12" cy="12" r="2.5"/></symbol>
+      <symbol id="i-talented" viewBox="0 0 24 24"><path d="M12 18v-6m0 0-5-5m5 5 5-5"/><circle cx="12" cy="19.5" r="1.5"/><circle cx="5.5" cy="5.5" r="2.5"/><circle cx="18.5" cy="5.5" r="2.5"/><path d="M9 3h6"/></symbol>
+      <symbol id="i-field-guide" viewBox="0 0 24 24"><path d="M3 19h18L12 5 3 19zm6 0 3-6 3 6m-3-14 2-2m-2 2-2-2M2 19v2m20-2v2"/></symbol>
+      <symbol id="i-field-medicine" viewBox="0 0 24 24"><rect x="3" y="8" width="18" height="8" rx="3" transform="rotate(-40 12 12)"/><path d="m8.3 9.7 4.6 5.5m-1.8-7.9 4.6 5.5"/></symbol>
+      <symbol id="i-frequent-flier" viewBox="0 0 24 24"><path d="M4 18c4-1 6-4 7-8 3-1 6-3 9-6 1 6-3 12-8 14H4zm7-3 5-3m-8 6 4-2M2 21l3-3"/></symbol>
+      <symbol id="i-working-overtime" viewBox="0 0 24 24"><path d="m10 13-7 7 2 2 7-7m-3-5 4-4-2-3 5 1 3 3v3l-3 3zM20 3v4m-2-2h4"/></symbol>
+      <symbol id="i-bountiful-harvest" viewBox="0 0 24 24"><path d="M12 21v-9m0 3C6 15 4 11 4 7c5 0 8 2 8 7m0-1c0-5 3-8 8-9 0 5-3 9-8 9M7 21h10"/></symbol>
+      <symbol id="i-master-chef" viewBox="0 0 24 24"><path d="M6 14a3.5 3.5 0 0 1 0-7h1a5 5 0 0 1 10 0h1a3.5 3.5 0 0 1 0 7v6H6zm0 3h12m-8-5v2m4-2v2"/></symbol>
+      <symbol id="i-bartering" viewBox="0 0 24 24"><circle cx="8" cy="9" r="5"/><path d="M8 6v6m4-6a5 5 0 1 1-3 8m9-1v4m-2-2h4"/></symbol>
+      <symbol id="i-performance-bonus" viewBox="0 0 24 24"><path d="M3 10l9-4 9 4v8l-9 4-9-4zM3 10l9 4 9-4m-9 4v8M8 8l8 4v4m3-14v5m-2.5-2.5h5"/></symbol>
+      <symbol id="i-luremaster" viewBox="0 0 24 24"><path d="M3 16c3-4 7-4 10 0l4-2v4l-4-2c-3 4-7 4-10 0zm13-7V3h4v4a3 3 0 0 1-6 0"/><circle cx="7.5" cy="16" r=".65" fill="currentColor" stroke="none"/></symbol>
+      <symbol id="i-dedicated-study" viewBox="0 0 24 24"><path d="M12 7c-4-3-7-3-10-2v13c3-1 6-1 10 2 4-3 7-3 10-2V5c-3-1-6-1-10 2v13M5 9l4 1m-4 3 4 1m6-4 4-1m-4 5 4-1"/></symbol>
+      <symbol id="i-gourmand" viewBox="0 0 24 24"><path d="M3 13h18a8.6 8.6 0 0 1-4 6H7a8.6 8.6 0 0 1-4-6zm4 6-1 2m11-2 1 2M7 10c3-2-1-4 1-6m4 6c3-2-1-5 1-7m4 7c3-2-1-4 1-6"/></symbol>
+      <symbol id="i-quick" viewBox="0 0 24 24"><path d="M5 19v-7a7 7 0 0 1 14 0v7l-3-2-4 2-4-2zm6-8v1m3-1v1M3 15h2m-3 3h3"/></symbol>
+      <symbol id="i-reinforce" viewBox="0 0 24 24"><path d="m12 3 8 3v6c0 4-3 7-8 9-5-2-8-5-8-9V6zm-4 9 4-3 4 3m-8 3 4-3 4 3"/></symbol>
+      <symbol id="i-great-honor" viewBox="0 0 24 24"><path d="M5 3v18m0-17h14l-3 4 3 4H5m3-6 3 2-3 2"/></symbol>
+      <symbol id="i-permanence" viewBox="0 0 24 24"><path d="M6 3h12M6 21h12M8 3v4c0 2 2 3 4 5-2 2-4 3-4 5v4m8-18v4c0 2-2 3-4 5 2 2 4 3 4 5v4m-6-3h4"/></symbol>
+      <symbol id="i-diplomat" viewBox="0 0 24 24"><path d="m12 4 8 4-8 4-8-4zm8 4v7m-4 2 4 3 2-4M4 8v7m4 2-4 3-2-4m6 3 4 2 4-2"/></symbol>
+      <symbol id="i-reagent-economy" viewBox="0 0 24 24"><path d="M9 3h6v4H9zm1 4v4l-5 6a3 3 0 0 0 2 4h10a3 3 0 0 0 2-4l-5-6V7m-7 9h10m-4 2h2"/></symbol>
+      <symbol id="i-lock" viewBox="0 0 24 24"><rect x="6" y="10" width="12" height="11" rx="2"/><path d="M9 10V7a3 3 0 0 1 6 0v3m-3 5v2"/></symbol>
+      <symbol id="i-arrow" viewBox="0 0 24 24"><path d="M4 12h15m-6-6 6 6-6 6"/></symbol>
+      <symbol id="i-out" viewBox="0 0 24 24"><path d="M8 5h11v11M19 5 5 19"/></symbol>
+      <symbol id="i-minus" viewBox="0 0 24 24"><path d="M5 12h14"/></symbol>
+      <symbol id="i-plus" viewBox="0 0 24 24"><path d="M5 12h14m-7-7v14"/></symbol>
+      <symbol id="i-close" viewBox="0 0 24 24"><path d="M6 6l12 12M6 18 18 6"/></symbol>
+    </defs>
+  </svg>
+  <a class="skip-link" href="#trees">Skip to perk trees</a>
+  <header class="masthead forest-masthead">
+    <svg class="contours" aria-hidden="true" viewBox="0 0 750 224" preserveAspectRatio="xMidYMid slice" fill="none" stroke="currentColor">
+      <path d="M50-22c95 7 70 111 194 118 137 8 91-82 226-80 86 1 101 74 165 73 47 0 72-32 119-33M38-6c95 7 68 111 189 119 146 9 104-82 239-82 82 0 102 74 172 73 47 0 72-32 119-33M25 11c95 9 69 111 185 119 154 10 119-83 252-83 80 0 108 75 178 73 48-1 74-31 118-33M13 29c97 8 73 111 189 118 157 9 126-85 257-84 83 1 109 75 182 73 49-2 73-31 119-33M-1 46c103 5 78 109 191 117 156 11 139-87 268-84 81 2 110 73 181 71 52-2 78-31 121-32M-10 64c101 3 84 110 189 115 163 8 152-87 278-84 83 2 111 75 181 70 55-3 78-30 122-31M-22 82c99 1 86 106 189 112 172 9 164-86 287-83 85 2 113 74 186 69 48-3 75-27 120-30M-27 100c103 1 83 104 183 109 180 9 174-85 295-83 86 2 114 76 190 69 51-4 72-26 119-29M-33 118c100 1 84 101 177 106 189 10 188-84 304-82 88 2 116 75 195 68 47-4 66-23 118-28M-40 135c98 0 83 100 172 104 197 10 198-84 314-81 87 2 118 74 198 66 49-5 66-22 117-27"/>
+    </svg>
+    <nav class="project-nav wrap" aria-label="Tools hub">
+      <a class="site-brand" href="../../">
+        <span class="back-arrow" aria-hidden="true">&larr;</span>
+        <img class="site-mark" src="../../assets/wild.png" alt="" width="30" height="30">
+        Back to CLAWE of the Wild tools
+      </a>
+    </nav>
+    <div class="hero wrap">
+      <div class="hero-intro">
+        <div class="identity">
+          <div class="crest"><svg class="glyph" aria-hidden="true"><use href="#i-crest"></use></svg></div>
+          <div>
+            <p class="game eyebrow">World of Warcraft: Forever <span>&middot; Phase 1</span></p>
+            <h1>Legacy Point Planner</h1>
+          </div>
+        </div>
+        <p class="intro">Set your account total and preview a build for any goal. Each character gets its own budget of up to 16 points.</p>
+      </div>
+      <div class="earned-box">
+        <div class="earned-heading">
+          <label for="earned-points">Account Legacy Points earned</label>
+          <span class="earned-value" aria-hidden="true"><strong id="earned-count">0</strong> / 65</span>
+        </div>
+        <p class="account-total-note" id="phase-total">65 is the full non-Hardcore Phase 1 total.</p>
+        <div class="earned-controls">
+          <button class="square" type="button" id="decrease-earned" aria-label="Decrease account points earned by one">
+            <svg class="glyph" aria-hidden="true"><use href="#i-minus"></use></svg>
+          </button>
+          <input id="earned-points" type="range" min="0" max="65" step="1" value="0" aria-describedby="phase-total">
+          <button class="square" type="button" id="increase-earned" aria-label="Increase account points earned by one">
+            <svg class="glyph" aria-hidden="true"><use href="#i-plus"></use></svg>
+          </button>
+        </div>
+        <div class="earned-scale" id="earned-ticks" aria-hidden="true"></div>
+        <p class="character-budget"><span>Character budget</span> <span class="character-value"><strong id="character-count">0</strong> / 16</span></p>
+        <p class="account-cap-note">Points above 16 still count toward account rewards, not extra ranks.</p>
+        <details id="account-breakdown" class="account-breakdown">
+          <summary>How the 65 points add up</summary>
+          <p>Each challenge awards one account point. Some challenges have unlock requirements.</p>
+          <dl class="point-sources">
+            <div><dt>Classes</dt><dd>27</dd></div>
+            <div><dt>Professions</dt><dd>18</dd></div>
+            <div><dt>PvP</dt><dd>12</dd></div>
+            <div><dt>Adventure</dt><dd>2</dd></div>
+            <div><dt>Dungeons</dt><dd>3</dd></div>
+            <div><dt>Raids</dt><dd>3</dd></div>
+          </dl>
+          <p>Classes and professions give 45 points in total. Reach levels 25, 45, and 60 on each of nine classes. Reach skill 150, 225, and 300 in each of six qualifying primary crafting professions. Gathering and secondary skills do not award points.</p>
+        </details>
+      </div>
+      <section class="reward-track" aria-labelledby="reward-title">
+        <h2 class="eyebrow" id="reward-title">Account rewards</h2>
+        <ol class="account-rewards" id="account-rewards" role="list"></ol>
+        <p class="reward-note">Reached means you meet the point requirement. It does not claim the reward.</p>
+      </section>
+    </div>
+  </header>
+
+  <noscript><p class="wrap">Enable JavaScript to rank goals and preview builds.</p></noscript>
+  <main class="workspace wrap">
+    <aside class="rail" id="play-goals" aria-labelledby="goals-title">
+      <header class="section-head">
+        <div class="heading-group"><span class="section-index" aria-hidden="true">01</span><h2 id="goals-title">What matters most?</h2></div>
+      </header>
+      <div class="goal-help">
+        <p id="goal-instruction">Rank what this character will do next.</p>
+        <p>Select a goal to preview its build without changing the order.</p>
+        <details>
+          <summary>Example priorities</summary>
+          <p>While you earn XP, make Character Leveling primary if leveling is your goal.</p>
+          <p>After you finish leveling and raid progression, you could put Dungeons &amp; Reputation first for a dungeon or faction reward. Put Gather, Fish &amp; Cook next. Reverse them if materials matter more or you do not want a reputation reward.</p>
+        </details>
+      </div>
+      <div class="goal-toolbar">
+        <button type="button" class="goal-reset" id="reset-goal-order">Reset order</button>
+        <a class="jump-order" id="jump-to-plan" href="#point-order">Point order <span aria-hidden="true">&darr;</span></a>
+      </div>
+      <p class="goal-storage-note" id="goal-storage-note" role="status" hidden></p>
+      <fieldset id="goal-picker">
+        <legend class="sr-only">Play goals: choose a build to preview</legend>
+        <ol class="goal-list" id="goal-list" role="list" aria-label="Goal priorities"></ol>
+      </fieldset>
+      <p class="sr-only" id="goal-order-status" role="status"></p>
+    </aside>
+
+    <section id="trees" tabindex="-1" aria-labelledby="trees-title">
+      <header class="section-head">
+        <div class="heading-group">
+          <span class="section-index" aria-hidden="true">02</span><h2 id="trees-title">Perk trees</h2>
+        </div>
+        <nav class="tree-nav" id="tree-nav" aria-label="Jump to a perk tree"></nav>
+      </header>
+      <div class="build-card">
+        <div><p class="eyebrow">Viewing build</p><h3 id="build-title"></h3></div>
+        <a id="calculator-link" class="calculator" href="https://www.wowhead.com/forever/legacy-calculator">
+          Open in Wowhead <svg class="glyph" aria-hidden="true"><use href="#i-out"></use></svg>
+        </a>
+        <p id="build-note"></p>
+      </div>
+      <div class="key" role="group" aria-label="Perk states">
+        <span class="state" data-state="spent">Spent</span>
+        <span class="state" data-state="next">Next</span>
+        <span class="state" data-state="later">Later</span>
+        <span class="state" data-state="none">Not in build</span>
+        <span>Select a perk for rank benefits. An arrow requires all ranks of the previous perk.</span>
+      </div>
+      <div id="tree-list"></div>
+    </section>
+
+    <aside class="rail" id="point-order" tabindex="-1" aria-labelledby="order-title">
+      <header class="section-head">
+        <div class="heading-group"><span class="section-index" aria-hidden="true">03</span><h2 id="order-title">Point order</h2></div>
+        <a class="jump-trees" href="#trees">Perk trees <span aria-hidden="true">&uarr;</span></a>
+      </header>
+      <p class="order-summary"><strong id="order-count">0 of 16 spent</strong> &middot; 1 point per step</p>
+      <div class="progress-markers" id="order-progress" aria-hidden="true"></div>
+      <div class="next-card">
+        <div>
+          <p class="eyebrow" id="next-kicker">Next</p>
+          <p id="next-title"></p>
+          <p id="next-detail"></p>
+        </div>
+        <button class="square" type="button" id="inspect-next" aria-label="View next perk details" title="View next perk details">
+          <svg class="glyph" aria-hidden="true"><use href="#i-out"></use></svg>
+        </button>
+      </div>
+      <ol id="plan-order" tabindex="0" role="list" aria-label="Spending order, 16 points"></ol>
+    </aside>
+    <p class="sr-only" id="status" role="status"></p>
+  </main>
+
+  <footer class="site-footer wrap">
+    <p>Phase 1 &middot; Calculator build 1.60.1.71091 &middot; Unofficial guide with original perk icons.</p>
+    <nav aria-label="Sources">
+      <a href="https://news.blizzard.com/en-us/article/24307383/get-to-know-the-world-of-warcraft-forever-legacy-system">Blizzard overview</a>
+      <a href="https://www.wowhead.com/forever/legacy-calculator">Wowhead calculator</a>
+      <a href="https://nether.wowhead.com/forever/data/legacy-progress?dv=3&amp;db=1795560267">Wowhead reward data</a>
+      <a href="https://news.blizzard.com/en-gb/article/24315281/wow-forever-hotfixes-december-4-2026">Blizzard hotfixes: Dec. 4, 2026</a>
+    </nav>
+  </footer>
+
+  <script>
+    'use strict';
+
+    const phasePointTotal = 65;
+    const characterCap = 16;
+    const rewardMilestones = [
+      { threshold: 15, kind: 'Toy', name: 'Replica Ironforge Air Rifle' },
+      { threshold: 25, kind: 'Pet', name: 'Spectral Bear Cub' },
+      { threshold: 40, kind: 'Tabard', name: 'Spectral Bear Tabard' },
+      { threshold: 55, kind: 'Mount', name: 'Reins of the Spectral Bear' },
+    ];
+    const calculatorUrl = 'https://www.wowhead.com/forever/legacy-calculator';
+    const perk = (id, name, tier, row, blurb, effect, ranks, requires = null) =>
+      ({ id, name, tier, row, blurb, effect, ranks, requires });
+    const trees = [
+      { id: 'adventure', name: 'Adventure', blurb: 'Leveling, travel, and camps', perks: [
+        perk('well-rested', 'Well Rested', 0, 2, 'More rested XP',
+          'Rested XP builds faster. You can also hold more of it.', ['+4%', '+8%', '+12%', '+16%', '+20%']),
+        perk('thrill', 'Thrill of Adventure', 0, 3, 'Outdoor kill recovery',
+          'Your killing blow on a non-trivial outdoor enemy restores part of your maximum health and mana over 10 seconds. No effect in dungeons, raids, or battlegrounds.',
+          ['1%', '2%', '3%', '4%', '5%']),
+        perk('high-alert', 'High Alert', 1, 1, 'Detect stealth',
+          'Detect nearby stealthed targets as if you were at a higher level. No effect in battlegrounds.', ['+1 level', '+2 levels']),
+        perk('talented', 'Talented', 1, 2, 'Earlier class talents',
+          'Start earning class talent points before level 10. You still get at most 51 points at level 60.',
+          ['Level 9', 'Level 8', 'Level 7', 'Level 6', 'Level 5'], 'well-rested'),
+        perk('field-guide', 'Field Guide', 1, 3, 'Add camp features sooner',
+          'Shortens the cooldown before you can add another camp feature.', ['8% shorter', '17% shorter', '25% shorter']),
+        perk('field-medicine', 'Field Medicine', 1, 4, 'Use bandages sooner',
+          'The Recently Bandaged effect ends sooner after you use a bandage. No effect in dungeons, raids, or battlegrounds.', ['5 sec less', '10 sec less']),
+        perk('frequent-flier', 'Frequent Flier', 2, 3, 'Cheaper, faster flights',
+          'Pay less gold for flight paths and travel faster on them.', ['50% off; 20% faster'], 'field-guide'),
+      ] },
+      { id: 'professions', name: 'Professions', blurb: 'Tradeskills, materials, and gold', perks: [
+        perk('working-overtime', 'Working Overtime', 0, 2, 'More skill-ups',
+          'Raises the chance to gain a point in your primary, secondary, and class tradeskills. It helps when a skill-up is possible but not certain.',
+          ['+4%', '+8%', '+12%', '+16%', '+20%']),
+        perk('bountiful-harvest', 'Bountiful Harvest', 0, 3, 'Find Scarce materials',
+          'Raises the chance to find Scarce materials when you mine, gather herbs, or skin. It does not add ordinary drops.',
+          ['20% more likely', '40% more likely', '60% more likely', '80% more likely', '100% more likely']),
+        perk('master-chef', 'Master Chef', 1, 1, 'Extra cooking result',
+          'Each cooking recipe has a chance to make one extra result.', ['10%', '20%', '30%', '40%', '50%']),
+        perk('bartering', 'Bartering', 1, 2, 'Lower vendor prices',
+          'Items from vendors cost less gold.', ['5% off', '10% off']),
+        perk('performance-bonus', 'Performance Bonus', 1, 3, 'Double Favor chance',
+          "Supply crate turn-ins can give double Merchant's Favor with Azeroth Commerce Authority or Durotar Supply and Logistics.",
+          ['5% chance', '10% chance', '15% chance'], 'bountiful-harvest'),
+        perk('luremaster', 'Luremaster', 1, 4, 'Extra fish with a lure',
+          'While a fishing lure is active, you can catch one extra fish.', ['25% chance', '50% chance']),
+        perk('dedicated-study', 'Dedicated Study', 2, 2, 'Train your lowest trade',
+          'Gain 1 skill point in your lowest primary or secondary tradeskill. If all five are at 300, get 2 to 4 of one random Elemental Essence instead.',
+          ['25 sec cast; 23-hour cooldown'], 'bartering'),
+      ] },
+      { id: 'resourcefulness', name: 'Resourcefulness', blurb: 'Recovery, upkeep, and rewards', perks: [
+        perk('gourmand', 'Gourmand', 0, 2, 'Longer food buffs',
+          'Food buffs last longer.', ['33% longer', '67% longer', '100% longer']),
+        perk('quick', 'The Quick and the Dead', 0, 3, 'Faster wipe recovery',
+          'Move faster while dead. After resurrection, helpful spells and abilities cost no resources for a short time, or until you enter combat.',
+          ['5% faster; 1 min', '10% faster; 2 min']),
+        perk('reinforce', 'Reinforce', 0, 4, 'Less durability loss',
+          'Your gear loses less durability when you die.', ['8% less', '16% less', '24% less', '32% less', '40% less']),
+        perk('great-honor', 'For Great Honor', 1, 1, 'Earn more Honor',
+          'Earn more Honor Points. This does not increase combat power.', ['+2%', '+4%', '+6%', '+8%', '+10%']),
+        perk('permanence', 'Permanence', 1, 2, 'Longer group and camp buffs',
+          'Long-duration stat buffs you cast on the whole party or raid last longer. Benefits from resting at a camp also last longer.',
+          ['50% longer', '100% longer'], 'gourmand'),
+        perk('diplomat', 'Diplomat', 1, 4, 'Earn more reputation',
+          'Gain reputation faster.', ['+2%', '+4%', '+6%', '+8%', '+10%']),
+        perk('reagent-economy', 'Reagent Economy', 2, 3, 'No vendor reagent costs',
+          'Your class abilities no longer use reagents sold by vendors.', ['Vendor reagents no longer required'], 'quick'),
+      ] },
+    ];
+    const perks = new Map(trees.flatMap(tree => tree.perks.map(entry => [entry.id, { ...entry, tree }])));
+    const profiles = [
+      {
+        id: 'character', name: 'Character Leveling', hint: 'Outdoors', icon: 'adventure', code: 'AAAAAAAAAAAFFAAFAAB',
+        note: 'Use this build for outdoor kills. On an alt, take Well Rested and Talented first if earlier class talents matter to you.',
+        order: [['thrill', 5], ['well-rested', 5], ['talented', 5], ['field-medicine', 1]],
+      },
+      {
+        id: 'profession', name: 'Profession Leveling', hint: 'Tradeskills and cooking', icon: 'working-overtime', code: 'ADFCBF',
+        note: 'This build assumes you cook and gather. The last five points are optional if you buy your materials.',
+        order: [['working-overtime', 5], ['bartering', 2], ['master-chef', 3], ['dedicated-study', 1], ['bountiful-harvest', 5]],
+      },
+      {
+        id: 'gathering', name: 'Material Gathering', hint: 'Mining, herbs, and skins', icon: 'bountiful-harvest', code: 'AADCBFAAAAAAAAAF',
+        note: 'Thrill helps on skinning routes with non-trivial kills, not on routes that only gather. If you turn in many supply crates, take Performance Bonus instead of three Working Overtime ranks.',
+        order: [['bountiful-harvest', 5], ['bartering', 2], ['working-overtime', 3], ['dedicated-study', 1], ['thrill', 5]],
+      },
+      {
+        id: 'farming', name: 'Mob Farming', hint: 'Loot and reputation', icon: 'thrill', code: 'AAAAAAAAAAAAAAAFAAAADAAACBAF',
+        note: 'Bountiful Harvest does not add cloth or other ordinary drops from enemies. Take Diplomat only if you need reputation.',
+        order: [['thrill', 5], ['gourmand', 3], ['quick', 2], ['diplomat', 5], ['reagent-economy', 1]],
+      },
+      {
+        id: 'raid', name: 'Raid Progression', hint: 'Recovery and upkeep', icon: 'reinforce', code: 'AAAAAAAAAAAAAAAAAAAADCAACBFD',
+        note: 'These perks help with recovery and upkeep, not boss damage. Take Permanence if you cast eligible group buffs. The last three points are flexible if you no longer need reputation.',
+        order: [['gourmand', 3], ['quick', 2], ['permanence', 2], ['reinforce', 5], ['reagent-economy', 1], ['diplomat', 3]],
+      },
+      {
+        id: 'dungeon', name: 'Dungeons & Reputation', hint: 'Recovery and faction gains', icon: 'diplomat', code: 'AAAAAAAAAAAAAAAAAAAADAAACBFF',
+        note: 'Recover faster after a wipe, pay less for repairs and reagents, and gain reputation faster.',
+        order: [['gourmand', 3], ['quick', 2], ['diplomat', 5], ['reinforce', 5], ['reagent-economy', 1]],
+      },
+      {
+        id: 'battleground', name: 'Battleground Rewards', hint: 'Honor and reputation', icon: 'great-honor', code: 'AAAAAAAAAAAAAAAAAAAFDAAACBAF',
+        note: 'Gain Honor and reputation faster. This build improves rewards, not combat power.',
+        order: [['gourmand', 3], ['quick', 2], ['great-honor', 5], ['diplomat', 5], ['reagent-economy', 1]],
+      },
+      {
+        id: 'dungeon-leveling', name: 'Dungeon Leveling', hint: 'Early class talents', icon: 'talented', code: 'AAAAAAAAAAAFFAAAAAAADAAACAB',
+        note: 'Start with rested XP and earlier class talents. Skip Thrill of Adventure because it does not work in dungeons.',
+        order: [['well-rested', 5], ['talented', 5], ['gourmand', 3], ['quick', 2], ['reinforce', 1]],
+      },
+      {
+        id: 'gather-cook', name: 'Gather, Fish & Cook', hint: 'Materials and food', icon: 'luremaster', code: 'AFACBFAAACAAAAAAAAAAB',
+        note: 'Buy three cooking ranks to reach Dedicated Study. Then finish Master Chef and take Luremaster for fishing with a lure.',
+        order: [['bountiful-harvest', 5], ['bartering', 2], ['master-chef', 3], ['dedicated-study', 1],
+          ['master-chef', 2], ['luremaster', 2], ['gourmand', 1]],
+      },
+    ];
+
+    function expandOrder(profile) {
+      const steps = [];
+      const ranks = new Map();
+      const treePoints = new Map();
+      for (const [id, count] of profile.order) {
+        const entry = perks.get(id);
+        if (!entry || !Number.isInteger(count) || count < 1) {
+          throw new Error(`${profile.name}: invalid perk or rank count for ${id}.`);
+        }
+        for (let i = 0; i < count; i++) {
+          const rank = (ranks.get(id) ?? 0) + 1;
+          const spent = treePoints.get(entry.tree.id) ?? 0;
+          const previous = perks.get(entry.requires);
+          if (rank > entry.ranks.length || spent < entry.tier * 5
+              || (previous && ranks.get(previous.id) !== previous.ranks.length)) {
+            throw new Error(`${profile.name}: invalid purchase of ${entry.name} rank ${rank} at point ${steps.length + 1}.`);
+          }
+          steps.push({ entry, rank });
+          ranks.set(id, rank);
+          treePoints.set(entry.tree.id, spent + 1);
+        }
+      }
+      if (steps.length !== characterCap) throw new Error(`${profile.name}: expected ${characterCap} points, got ${steps.length}.`);
+      return steps;
+    }
+
+    const plans = new Map(profiles.map(profile => [profile.id, expandOrder(profile)]));
+    const get = id => document.getElementById(id);
+    const icon = id => `<svg class="glyph" aria-hidden="true"><use href="#i-${id}"></use></svg>`;
+    const iconBox = id => `<span class="icon-box">${icon(id)}</span>`;
+    const textForState = { spent: 'Spent', next: 'Next', later: 'Later', none: 'Not in build' };
+    const goalsById = new Map(profiles.map(profile => [profile.id, profile]));
+    const defaultGoalOrder = [...goalsById.keys()];
+    const goalOrderKey = 'wow-forever-legacy-goal-order-v1';
+    const storageUnavailable = 'This browser cannot save the order. You can still rank goals for this visit.';
+    const goalList = get('goal-list');
+    const resetOrder = get('reset-goal-order');
+    const orderList = get('plan-order');
+    const range = get('earned-points');
+    const rewards = get('account-rewards');
+    const treeList = get('tree-list');
+    const openPerks = new Map();
+    let active = profiles[0];
+    let steps = plans.get(active.id);
+    let earnedPoints = 0;
+    let goalStorage = null;
+    let goalOrder = restoreGoalOrder();
+
+    function characterBudget() {
+      return Math.min(earnedPoints, characterCap);
+    }
+
+    function showStorageNote(message) {
+      const note = get('goal-storage-note');
+      note.hidden = false;
+      note.textContent = message;
+    }
+
+    function handleStorageError(error) {
+      if (error.name !== 'SecurityError' && error.name !== 'QuotaExceededError') throw error;
+      showStorageNote(storageUnavailable);
+    }
+
+    function restoreGoalOrder() {
+      try {
+        const storage = window.localStorage;
+        if (storage) {
+          const saved = storage.getItem(goalOrderKey);
+          goalStorage = storage;
+          if (saved !== null) {
+            const order = saved.split(',');
+            if (order.length === defaultGoalOrder.length && new Set(order).size === order.length
+                && order.every(id => goalsById.has(id))) return order;
+            showStorageNote('The saved order is invalid. The default order is shown.');
+          }
+        } else {
+          showStorageNote(storageUnavailable);
+        }
+      } catch (error) {
+        handleStorageError(error);
+      }
+      return [...defaultGoalOrder];
+    }
+
+    function saveGoalOrder() {
+      if (!goalStorage) return;
+      try {
+        goalStorage.setItem(goalOrderKey, goalOrder.join(','));
+        get('goal-storage-note').hidden = true;
+      } catch (error) {
+        handleStorageError(error);
+      }
+    }
+
+    function goalRow({ id, name, hint, icon: glyph }) {
+      return `<li class="goal-row" id="goal-${id}" data-goal="${id}">
+        <label class="goal-option">
+          <input class="sr-only" name="goal" type="radio" value="${id}" aria-labelledby="goal-name-${id}"
+            aria-describedby="goal-position-${id} goal-hint-${id}"${id === active.id ? ' checked' : ''}>
+          <span class="goal-face">
+            <span class="goal-meta">
+              <span class="goal-position" id="goal-position-${id}"></span><span class="goal-view" aria-hidden="true">Viewing</span>
+            </span>
+            <span class="goal-line">${iconBox(glyph)}
+              <span><span class="goal-name" id="goal-name-${id}">${name}</span><span class="goal-hint" id="goal-hint-${id}">${hint}</span></span>
+            </span>
+          </span>
+        </label>
+        <span class="goal-moves">
+          <button class="square goal-move" type="button" data-move="-1" aria-label="Move goal up: ${name}" title="Move goal up">${icon('arrow')}</button>
+          <button class="square goal-move" type="button" data-move="1" aria-label="Move goal down: ${name}" title="Move goal down">${icon('arrow')}</button>
+        </span>
+      </li>`;
+    }
+
+    function renderGoalOrder() {
+      goalOrder.forEach((id, index) => {
+        const row = get(`goal-${id}`);
+        if (goalList.children[index] !== row) goalList.insertBefore(row, goalList.children[index]);
+        row.dataset.primary = index === 0;
+        get(`goal-position-${id}`).textContent = index === 0 ? 'Primary' : `Priority ${index + 1}`;
+        row.querySelector('[data-move="-1"]').setAttribute('aria-disabled', index === 0);
+        row.querySelector('[data-move="1"]').setAttribute('aria-disabled', index === goalOrder.length - 1);
+      });
+      resetOrder.setAttribute('aria-disabled', goalOrder.every((id, index) => id === defaultGoalOrder[index]));
+    }
+
+    function moveGoal(button) {
+      const id = button.closest('.goal-row').dataset.goal;
+      const from = goalOrder.indexOf(id);
+      const to = from + Number(button.dataset.move);
+      if (to < 0 || to >= goalOrder.length) return;
+      [goalOrder[from], goalOrder[to]] = [goalOrder[to], id];
+      renderGoalOrder();
+      button.focus();
+      saveGoalOrder();
+      const name = goalsById.get(id).name;
+      get('goal-order-status').textContent = to === 0 ? `${name} is now primary.` : `${name} moved to priority ${to + 1}.`;
+    }
+
+    function perkTile(entry, tree) {
+      const previous = perks.get(entry.requires);
+      return `<button type="button" class="perk" id="perk-${entry.id}" data-perk="${entry.id}"
+        style="--column:${entry.tier * 2 + 1};--row:${entry.row}" aria-expanded="false" aria-controls="details-${tree.id}">
+        ${iconBox(entry.id)}<span class="perk-name">${entry.name}</span>
+        <span class="perk-blurb">${entry.blurb}</span>
+        ${entry.tier ? `<span class="compact-gate">${entry.tier * 5} tree points${
+          previous ? ` <br>${icon('arrow')}${previous.name} (${previous.ranks.length}/${previous.ranks.length})` : ''
+        }</span>` : ''}
+        <span class="perk-bottom">
+          <span class="ranks"><span class="rank-count"></span>
+            <span class="rank-pips" aria-hidden="true">${'<i></i>'.repeat(entry.ranks.length)}</span>
+          </span>
+          <span class="perk-status state"></span>
+        </span>
+      </button>`;
+    }
+
+    function treeCard(tree) {
+      const arrows = tree.perks.filter(entry => entry.requires).map(entry => {
+        const previous = perks.get(entry.requires);
+        return `<span class="map-edge" data-edge="${entry.id}" aria-hidden="true"
+          style="--from:${previous.tier * 2 + 2};--to:${entry.tier * 2 + 1};--row:${entry.row}"></span>`;
+      }).join('');
+      return `<section class="tree" id="tree-${tree.id}" data-tree="${tree.id}" aria-labelledby="title-${tree.id}">
+        <header class="tree-header">${iconBox(tree.id)}
+          <div><h3 id="title-${tree.id}">${tree.name}</h3><p>${tree.blurb}</p></div>
+          <div class="tree-spend" id="total-${tree.id}"></div>
+        </header>
+        <div class="tree-board">
+          <div class="tier-heads eyebrow" aria-hidden="true">
+            <span style="--column:1">Start here</span>
+            <span style="--column:3">5 tree points</span>
+            <span style="--column:5">10 tree points</span>
+          </div>
+          <div class="perk-map">${tree.perks.map(entry => perkTile(entry, tree)).join('')}${arrows}</div>
+        </div>
+        <div class="perk-details" id="details-${tree.id}" hidden></div>
+        <div class="tree-footer">
+          <span>Future slots:</span>
+          <span class="future-tail"><span class="future-slot">${icon('lock')}Locked</span>${icon('arrow')}<span class="future-slot">${icon('lock')}Locked</span></span>
+        </div>
+      </section>`;
+    }
+
+    function stepRow({ entry, rank }, index) {
+      return `<li class="step" data-tree="${entry.tree.id}">
+        <span class="step-number">${String(index + 1).padStart(2, '0')}</span>${iconBox(entry.id)}
+        <span><span class="step-title">${entry.name}</span>
+          <span class="step-meta">
+            <span class="step-rank">Rank ${rank}/${entry.ranks.length}</span>
+            <span>${entry.tree.name}</span>
+            <span class="step-state state"></span>
+          </span>
+        </span>
+      </li>`;
+    }
+
+    function rewardRow({ threshold, kind, name }) {
+      return `<li><span class="reward-tier"><strong class="reward-threshold">${threshold}</strong> pts &middot; ${kind}</span>
+        <span class="reward-name">${name}</span><span class="reward-state state"></span></li>`;
+    }
+
+    function previewBuild(profile) {
+      active = profile;
+      steps = plans.get(profile.id);
+      get('build-title').textContent = profile.name;
+      get('build-note').textContent = profile.note;
+      get('calculator-link').href = `${calculatorUrl}/${profile.code}`;
+      orderList.innerHTML = steps.map(stepRow).join('');
+      orderList.scrollTop = 0;
+      for (const entry of openPerks.values()) updateDetailPlan(entry);
+      renderCharacterProgress();
+    }
+
+    function renderCharacterProgress() {
+      const budget = characterBudget();
+      const next = steps[budget];
+      const spent = new Map();
+      const planned = new Map();
+      steps.forEach(({ entry }, index) => {
+        planned.set(entry.id, (planned.get(entry.id) ?? 0) + 1);
+        if (index < budget) spent.set(entry.id, (spent.get(entry.id) ?? 0) + 1);
+        const state = index < budget ? 'spent' : index === budget ? 'next' : 'later';
+        const row = orderList.children[index];
+        const caption = row.querySelector('.step-state');
+        row.dataset.state = caption.dataset.state = state;
+        caption.textContent = textForState[state];
+        get('order-progress').children[index].dataset.state = state;
+      });
+      get('character-count').textContent = budget;
+      get('order-count').textContent = `${budget} of ${characterCap} spent`;
+      get('next-kicker').textContent = next ? `Next · Point ${budget + 1}` : `${characterCap} of ${characterCap}`;
+      get('next-title').textContent = next ? next.entry.name : 'Build complete';
+      get('next-detail').textContent = next ? `${next.entry.tree.name} · Rank ${next.rank}/${next.entry.ranks.length}` : `This budget covers all ${characterCap} steps.`;
+      get('inspect-next').hidden = !next;
+      const reachedCount = rewardMilestones.filter(({ threshold }) => earnedPoints >= threshold).length;
+      get('status').textContent = `${earnedPoints} of ${phasePointTotal} account points earned. Viewing ${active.name} build. ${budget} of ${characterCap} character points spent. ${next ? `Next: ${next.entry.name}, rank ${next.rank}.` : 'Build complete.'} ${reachedCount} of ${rewardMilestones.length} reward thresholds reached.`;
+
+      for (const tree of trees) {
+        let spentInTree = 0;
+        let plannedInTree = 0;
+        for (const { id, ranks, name } of tree.perks) {
+          const current = spent.get(id) ?? 0;
+          const target = planned.get(id) ?? 0;
+          spentInTree += current;
+          plannedInTree += target;
+          const state = next?.entry.id === id ? 'next' : target === 0 ? 'none' : current === target ? 'spent' : 'later';
+          const tile = get(`perk-${id}`);
+          const caption = tile.querySelector('.perk-status');
+          tile.dataset.state = caption.dataset.state = state;
+          caption.textContent = textForState[state];
+          tile.querySelector('.rank-count').textContent = `${current}/${ranks.length}`;
+          const rankHint = state === 'next' ? `Next: rank ${next.rank}.` : textForState[state];
+          tile.setAttribute('aria-label', `${name}. ${current} of ${ranks.length} ranks spent. ${rankHint}`);
+          tile.querySelectorAll('.rank-pips i').forEach((pip, index) => {
+            pip.dataset.state = index < current ? 'spent'
+              : state === 'next' && index === current ? 'next' : index < target ? 'later' : 'none';
+          });
+          const arrow = treeList.querySelector(`[data-edge="${id}"]`);
+          if (arrow) arrow.dataset.planned = target > 0;
+        }
+        get(`total-${tree.id}`).innerHTML = `<strong>${spentInTree} spent</strong>${plannedInTree} in build`;
+      }
+    }
+
+    function renderAccountProgress() {
+      range.value = earnedPoints;
+      range.style.setProperty('--amount', `${earnedPoints / phasePointTotal * 100}%`);
+      get('earned-count').textContent = earnedPoints;
+      get('decrease-earned').disabled = earnedPoints === 0;
+      get('increase-earned').disabled = earnedPoints === phasePointTotal;
+      rewardMilestones.forEach(({ threshold }, index) => {
+        const row = rewards.children[index];
+        const state = row.querySelector('.reward-state');
+        const reached = earnedPoints >= threshold;
+        row.dataset.reached = reached;
+        state.dataset.state = reached ? 'spent' : 'later';
+        state.textContent = reached ? 'Reached' : 'Not reached';
+      });
+    }
+
+    function setEarnedPoints(value) {
+      earnedPoints = Math.max(0, Math.min(phasePointTotal, value));
+      renderAccountProgress();
+      renderCharacterProgress();
+    }
+
+    function updateDetailPlan(entry) {
+      const points = steps.flatMap((step, index) => step.entry.id === entry.id ? [index + 1] : []);
+      get(`details-${entry.tree.id}`).querySelector('.detail-plan').textContent =
+        points.length ? `In this build: ${points.length === 1 ? 'point' : 'points'} ${points.join(', ')}.` : 'Not in this build.';
+    }
+
+    function closeDetail(treeId) {
+      const entry = openPerks.get(treeId);
+      const tile = get(`perk-${entry.id}`);
+      tile.setAttribute('aria-expanded', 'false');
+      get(`details-${treeId}`).hidden = true;
+      openPerks.delete(treeId);
+      tile.focus();
+    }
+
+    function showDetail(entry, toggle) {
+      const treeId = entry.tree.id;
+      const previous = openPerks.get(treeId);
+      if (previous === entry && toggle) {
+        closeDetail(treeId);
+        return;
+      }
+      if (previous) get(`perk-${previous.id}`).setAttribute('aria-expanded', 'false');
+      openPerks.set(treeId, entry);
+      get(`perk-${entry.id}`).setAttribute('aria-expanded', 'true');
+      const detail = get(`details-${treeId}`);
+      const requirement = perks.get(entry.requires);
+      detail.innerHTML = `<header>
+        <div><p class="eyebrow quiet">Perk details</p><h4 tabindex="-1">${entry.name}</h4></div>
+        <button class="square close-detail" type="button" aria-label="Close perk details">${icon('close')}</button>
+      </header>
+      <p>${entry.effect}</p>
+      <ul class="rank-effects" role="list" aria-label="Rank benefits">${entry.ranks.map((effect, i) =>
+        `<li><strong>Rank ${i + 1}</strong> ${effect}</li>`).join('')}</ul>
+      <p class="requirements">${entry.tier ? `Requires ${entry.tier * 5} points in ${entry.tree.name}${
+        requirement ? ` and all ranks of ${requirement.name} (${requirement.ranks.length}/${requirement.ranks.length})` : ''
+      }.` : 'No prerequisites.'}</p><p class="detail-plan"></p>`;
+      updateDetailPlan(entry);
+      detail.hidden = false;
+      detail.querySelector('h4').focus({ preventScroll: true });
+      detail.scrollIntoView({ block: 'nearest' });
+    }
+
+    goalList.innerHTML = goalOrder.map(id => goalRow(goalsById.get(id))).join('');
+    renderGoalOrder();
+    get('tree-nav').innerHTML = trees.map(tree =>
+      `<a data-tree="${tree.id}" href="#tree-${tree.id}">${icon(tree.id)}${tree.name}</a>`).join('');
+    treeList.innerHTML = trees.map(treeCard).join('');
+    get('order-progress').innerHTML = '<i></i>'.repeat(characterCap);
+    rewards.innerHTML = rewardMilestones.map(rewardRow).join('');
+    get('earned-ticks').innerHTML = [0, ...rewardMilestones.map(({ threshold }) => threshold), phasePointTotal]
+      .map(value => `<span style="--tick:${value / phasePointTotal * 100}%">${value}</span>`).join('');
+
+    goalList.addEventListener('change', event => {
+      previewBuild(goalsById.get(event.target.value));
+    });
+    goalList.addEventListener('click', event => {
+      const button = event.target.closest('.goal-move');
+      if (button) moveGoal(button);
+    });
+    resetOrder.addEventListener('click', () => {
+      if (resetOrder.getAttribute('aria-disabled') === 'true') return;
+      goalOrder = [...defaultGoalOrder];
+      renderGoalOrder();
+      saveGoalOrder();
+      get('goal-order-status').textContent = 'Default goal order restored.';
+    });
+    range.addEventListener('input', () => setEarnedPoints(range.valueAsNumber));
+    get('decrease-earned').addEventListener('click', () => setEarnedPoints(earnedPoints - 1));
+    get('increase-earned').addEventListener('click', () => setEarnedPoints(earnedPoints + 1));
+    get('inspect-next').addEventListener('click', () => {
+      const next = steps[characterBudget()];
+      if (next) showDetail(next.entry, false);
+    });
+    treeList.addEventListener('click', event => {
+      const tile = event.target.closest('.perk');
+      if (tile) showDetail(perks.get(tile.dataset.perk), true);
+      if (event.target.closest('.close-detail')) closeDetail(event.target.closest('.tree').dataset.tree);
+    });
+    renderAccountProgress();
+    previewBuild(active);
+  </script>
+</body>
+</html>

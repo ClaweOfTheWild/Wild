@@ -1,0 +1,130 @@
+<!doctype html>
+<html lang="en-US">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="dark">
+  <meta name="description" content="World of Warcraft tools from CLAWE of the Wild. Find the Wild add-on and the Legacy Planner for WoW: Forever.">
+  <title>CLAWE of the Wild | World of Warcraft tools</title>
+  <link rel="icon" type="image/png" href="assets/wild.png">
+  <link rel="stylesheet" href="assets/site.css">
+  <style>
+    *, *::before, *::after { box-sizing: border-box; }
+    body { font: 1rem/1.55 system-ui, sans-serif; }
+    h1, h2, h3, p { margin: 0; }
+    .wrap { width: min(70rem, calc(100% - 2 * clamp(1rem, 5vw, 3rem))); margin-inline: auto; }
+    .eyebrow { font-size: .79rem; font-weight: 750; letter-spacing: .12em; text-transform: uppercase; }
+    .topline {
+      display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between;
+      gap: 0 .875rem; padding-block: .6rem; border-bottom: 1px solid #8ba48b40;
+    }
+    .topline nav { display: flex; flex-wrap: wrap; gap: .25rem 1.25rem; }
+    .topline nav a {
+      display: inline-flex; align-items: center; min-height: 44px;
+      color: var(--ink); font-size: .9rem; font-weight: 650;
+    }
+    .topline nav a:hover { color: var(--accent); }
+    .hero { padding-block: clamp(3.6rem, 7vw, 6rem) clamp(3.6rem, 6vw, 5rem); }
+    .hero .eyebrow { display: flex; align-items: center; gap: .7rem; color: var(--green); }
+    .hero .eyebrow::before { content: ""; width: 1.75rem; height: 1px; background: currentColor; }
+    h1 {
+      margin-block: .65rem 1.1rem; font: 400 clamp(3.3rem, 8vw, 7rem)/.92 var(--serif);
+      letter-spacing: -.05em;
+    }
+    h1 em { display: block; color: var(--accent); }
+    .intro { max-width: 35ch; color: var(--ink); font-size: clamp(1rem, 1.7vw, 1.2rem); }
+    .tools-button {
+      display: inline-flex; align-items: center; gap: .6rem; min-height: 48px;
+      margin-top: 1.5rem; padding: .5rem 1rem; border: 1px solid transparent; border-radius: .5rem;
+      background: var(--accent); color: var(--moon-deep); font-weight: 750; text-decoration: none;
+    }
+    .tools-button:hover { background: var(--ink); text-decoration: underline; }
+
+    .tools { padding-block: clamp(1.8rem, 4vw, 3rem); scroll-margin-top: 1rem; }
+    h2 { margin-bottom: 1.1rem; font: 400 2.2rem/1.15 var(--serif); }
+    .tool-list {
+      display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 19rem), 1fr));
+      gap: 1rem; margin: 0; padding: 0; list-style: none;
+    }
+    .tool-card {
+      display: flex; height: 100%; flex-direction: column; gap: .75rem;
+      padding: 1.15rem; border: 1px solid var(--line); border-radius: .85rem; background: var(--panel);
+    }
+    .tool-card header { display: flex; align-items: center; gap: .8rem; }
+    .tool-card .eyebrow { color: var(--green); }
+    .tool-card--web .eyebrow { color: var(--accent); }
+    .tool-card h3 { margin-top: .15rem; font: 400 1.5rem/1.18 var(--serif); }
+    .tool-card p:not(.eyebrow) { color: var(--quiet); }
+    .tool-card .site-mark, .tool-icon { width: 2.75rem; height: 2.75rem; }
+    .tool-icon {
+      display: grid; flex: none; place-items: center; border: 1px solid var(--moon-edge);
+      border-radius: .55rem; background: var(--moon-deep); color: var(--accent);
+    }
+    .tool-icon svg { width: 1.6rem; height: 1.6rem; }
+    .tool-card a {
+      display: inline-flex; align-items: center; gap: .5rem; width: fit-content;
+      min-height: 44px; margin-top: auto; font-weight: 700;
+    }
+    .tool-card a:hover { color: var(--ink); }
+    footer {
+      display: flex; flex-wrap: wrap; justify-content: space-between; gap: .25rem 1rem;
+      padding-block: 1rem 1.75rem; border-top: 1px solid var(--line); color: var(--quiet); font-size: .87rem;
+    }
+    @media (max-width: 390px) {
+      h1 { font-size: clamp(2.8rem, 13.55vw, 3.3rem); }
+    }
+  </style>
+</head>
+<body>
+  <a class="skip-link" href="#tools">Skip to tools</a>
+  <header class="forest-masthead">
+    <div class="topline wrap">
+      <p class="site-brand"><img class="site-mark" src="assets/wild.png" alt="" width="34" height="34">CLAWE of the Wild</p>
+      <nav aria-label="Site">
+        <a href="#tools">Tools</a>
+        <a href="https://github.com/ClaweOfTheWild/Wild">GitHub</a>
+      </nav>
+    </div>
+    <div class="hero wrap">
+      <p class="eyebrow">World of Warcraft tools</p>
+      <h1>CLAWE of the <em>Wild</em></h1>
+      <p class="intro">A Retail bear&rsquo;s home for the Wild add-on and tools for WoW: Forever.</p>
+      <a class="tools-button" href="#tools">Explore the tools <span aria-hidden="true">&darr;</span></a>
+    </div>
+  </header>
+
+  <main class="tools wrap" id="tools" tabindex="-1">
+    <h2>Tools</h2>
+    <ul class="tool-list" role="list">
+      <li>
+        <article class="tool-card">
+          <header>
+            <img class="site-mark" src="assets/wild.png" alt="" width="44" height="44">
+            <div><p class="eyebrow">WoW add-on</p><h3>Wild</h3></div>
+          </header>
+          <p>Set up inventory, quest, and other in-game helpers for Retail and Forever.</p>
+          <a href="https://github.com/ClaweOfTheWild/Wild#readme">Read the add-on guide <span aria-hidden="true">&nearr;</span></a>
+        </article>
+      </li>
+      <li>
+        <article class="tool-card tool-card--web">
+          <header>
+            <span class="tool-icon" aria-hidden="true">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round">
+                <path d="M13 3a9 9 0 1 0 8 13A8 8 0 0 1 13 3Zm3 5 1.1-2.5L18 8l2.4 1.1L18 10l-.9 2.5L16 10l-2.5-.9Z"/>
+              </svg>
+            </span>
+            <div><p class="eyebrow">WoW: Forever web tool</p><h3>Legacy Planner</h3></div>
+          </header>
+          <p>Rank nine goals and preview how to spend up to 16 Legacy Points per character.</p>
+          <a href="tools/legacy-planner/">Open Legacy Planner <span aria-hidden="true">&rarr;</span></a>
+        </article>
+      </li>
+    </ul>
+  </main>
+  <footer class="wrap">
+    <p>CLAWE of the Wild</p>
+    <p>Unofficial tools for World of Warcraft</p>
+  </footer>
+</body>
+</html>

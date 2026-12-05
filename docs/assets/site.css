@@ -1,0 +1,72 @@
+:root {
+  color-scheme: dark;
+  --ground: #101914;
+  --panel: #192720;
+  --raised: #23342a;
+  --line: #3c5747;
+  --ink: #f2f3eb;
+  --quiet: #bbcbbf;
+  --accent: #dac4fa;
+  --accent-muted: #c1afd8;
+  --moon-edge: #78628c;
+  --moon-deep: #241e30;
+  --moon-panel: #2e263c;
+  --moon-raised: #3c304d;
+  --green: #b4d9ae;
+  --serif: Georgia, "Times New Roman", serif;
+}
+
+body { margin: 0; background: var(--ground); color: var(--ink); }
+a { color: var(--accent); text-underline-offset: .22em; }
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
+
+.skip-link {
+  position: fixed;
+  top: 8px;
+  left: 8px;
+  z-index: 5;
+  padding: 8px 12px;
+  transform: translateY(-200%);
+  background: var(--ink);
+  color: var(--ground);
+}
+
+.skip-link:focus { transform: none; }
+
+.forest-masthead {
+  border-bottom: 1px solid var(--line);
+  background:
+    var(--forest-shade, linear-gradient(90deg, #131e18 0%, #131e18 14%, #131e18f0 32%, #131e1840 62%, transparent 80%)),
+    url("moonlit-forest.svg") var(--forest-position, center 46%) / cover no-repeat,
+    #131e18;
+}
+
+.site-brand {
+  display: inline-flex;
+  width: fit-content;
+  min-height: 44px;
+  align-items: center;
+  gap: .65rem;
+  color: var(--ink);
+  font-weight: 750;
+  line-height: 1.2;
+  text-decoration: none;
+}
+
+a.site-brand:hover { color: var(--accent); text-decoration: underline; }
+
+.site-mark {
+  display: block;
+  width: 2.125rem;
+  height: 2.125rem;
+  flex: none;
+  border: 1px solid var(--line);
+  border-radius: .55rem;
+}
+
+@media (max-width: 665px) {
+  .forest-masthead {
+    --forest-shade: linear-gradient(90deg, #131e18f8, #131e18db 50%, #131e1850);
+    --forest-position: 90% center;
+  }
+}
