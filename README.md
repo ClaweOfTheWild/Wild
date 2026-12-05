@@ -23,11 +23,11 @@ the group. Existing shortcuts such as `/wild native darkmoon faire` and
 
 ## Website
 
-The [CLAWE of the Wild tools site](https://claweofthewild.github.io/Wild/)
-hosts the Legacy Planner for WoW: Forever. GitHub Pages publishes the `docs`
-folder on `main`. Add each new web tool at `docs/tools/<tool-name>/index.html`
-and link to it from `docs/index.html`. To undo a site change, run
-`git revert <site-commit>` and push the revert to `main`.
+[The Wild](https://claweofthewild.github.io/Wild/) hosts the Legacy Planner
+for WoW: Forever. GitHub Pages publishes the `docs` folder on `main`. Add each
+new web tool at `docs/tools/<tool-name>/index.html` and link to it from
+`docs/index.html`. To undo a site change, run `git revert <site-commit>` and
+push the revert to `main`.
 
 ## Retail and Forever
 
