@@ -46,13 +46,8 @@
       background: color-mix(in srgb, var(--tone, var(--accent)) 9%, var(--ground)); font-size: 22px;
     }
 
-    .masthead { position: relative; isolation: isolate; overflow: hidden; }
     .project-nav { padding-block: 4px; border-bottom: 1px solid #8ba48b40; }
     .project-nav .back-arrow { color: var(--accent); }
-    .contours {
-      position: absolute; inset: 0 0 0 auto; z-index: -1; width: min(66%, 900px); height: 100%;
-      color: var(--accent-muted); opacity: .08; pointer-events: none;
-    }
     .hero {
       display: grid; grid-template-columns: minmax(0, 1fr) clamp(290px, 32vw, 389px);
       grid-template-areas: "intro earned" "rewards earned"; grid-template-rows: min-content auto;
@@ -367,7 +362,6 @@
         grid-template-columns: minmax(0, 1fr); grid-template-areas: "intro" "earned" "rewards";
         grid-template-rows: auto; gap: 14px; padding-block: 19px;
       }
-      .contours { width: 100%; }
       .workspace { margin-top: 15px; }
       .goal-list { grid-template-columns: minmax(0, 1fr); }
       .build-card { padding-inline: 10px; }
@@ -438,10 +432,7 @@
     </defs>
   </svg>
   <a class="skip-link" href="#trees">Skip to perk trees</a>
-  <header class="masthead forest-masthead">
-    <svg class="contours" aria-hidden="true" viewBox="0 0 750 224" preserveAspectRatio="xMidYMid slice" fill="none" stroke="currentColor">
-      <path d="M50-22c95 7 70 111 194 118 137 8 91-82 226-80 86 1 101 74 165 73 47 0 72-32 119-33M38-6c95 7 68 111 189 119 146 9 104-82 239-82 82 0 102 74 172 73 47 0 72-32 119-33M25 11c95 9 69 111 185 119 154 10 119-83 252-83 80 0 108 75 178 73 48-1 74-31 118-33M13 29c97 8 73 111 189 118 157 9 126-85 257-84 83 1 109 75 182 73 49-2 73-31 119-33M-1 46c103 5 78 109 191 117 156 11 139-87 268-84 81 2 110 73 181 71 52-2 78-31 121-32M-10 64c101 3 84 110 189 115 163 8 152-87 278-84 83 2 111 75 181 70 55-3 78-30 122-31M-22 82c99 1 86 106 189 112 172 9 164-86 287-83 85 2 113 74 186 69 48-3 75-27 120-30M-27 100c103 1 83 104 183 109 180 9 174-85 295-83 86 2 114 76 190 69 51-4 72-26 119-29M-33 118c100 1 84 101 177 106 189 10 188-84 304-82 88 2 116 75 195 68 47-4 66-23 118-28M-40 135c98 0 83 100 172 104 197 10 198-84 314-81 87 2 118 74 198 66 49-5 66-22 117-27"/>
-    </svg>
+  <header class="forest-masthead">
     <nav class="project-nav wrap" aria-label="Tools hub">
       <a class="site-brand" href="../../">
         <span class="back-arrow" aria-hidden="true">&larr;</span>
