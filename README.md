@@ -107,8 +107,9 @@ the junction is not a backup.
 ### Saved data
 
 Wild keeps settings and rules in the existing `SavedVariables\Wild.lua` file.
-Inventory snapshots, sent-mail estimates, and per-item container choices
-are stored separately in that file by client family (`retail` or `forever`).
+Character observations, outgoing mail history, sent-mail estimates, and
+per-item container choices are stored separately by client family (`retail`
+or `forever`).
 Normal client updates do not clear them. If you copy the file to the other
 client, Wild uses the copied settings and rules but ignores the other
 client's item records.
@@ -117,6 +118,66 @@ On the first load after this change, Wild archives older item records that
 have no client tag. It does not guess where they came from. Sign in on each
 character and visit its bank and mailbox to rebuild the active records.
 Use `/wild datastore status` to see which client's inventory Wild is using.
+
+## Character Ledger
+
+Open **Wild > Character**. In **Character Ledger**, select the signed-in
+character or an alt, then select **Profile**, **Bags**, **Equipment**,
+**Personal bank**, or **Inbox attachments**. Each view shows its source and
+observation time. A closed bank or mailbox shows the last known data if Wild
+has it. A source that Wild has not read is not an empty source. A partial
+inbox read covers only loaded messages. Hover over a stored item for its
+game tooltip. Counts describe one observation at a time, not combined
+holdings across locations.
+
+Wild updates each character's data as you play, even when settings are
+closed. Sign in on each alt to record its profile and carried items. Open its
+bank and mailbox to record those sources. A normal logout or UI reload
+saves the data. The Ledger does not read offline characters live. It reads
+Retail and Forever separately. In Forever, it separates Hardcore and
+non-Hardcore observations and does not assign older records to a ruleset
+it did not observe.
+
+The Ledger does not change the signed-in character, edit Actor labels, or
+run intent rules. **Actors** still controls who runs a rule. The repair,
+reputation, and currency controls remain below the Ledger. The currency
+list still shows the signed-in character's currencies.
+
+### Outgoing Mail
+
+Select **Outgoing Mail** to see retained sends. Select **All recorded sends**,
+**Selected sender**, or **Selected recipient** for the character selected
+above. Each row shows who sent the message, the address submitted to WoW,
+and when WoW confirmed the send. It shows observed attachments and gold when
+available. **Owned** requires an unambiguous match in the current scope.
+Wild does not store the subject or body or recover earlier sends.
+
+For example, send four items from `Aster-Realm` to `Briar-Realm`, then log out
+normally and sign in as Briar. Before you open the inbox, select **Outgoing
+Mail > Selected recipient**. The row shows **Sent: Aster-Realm to
+Briar-Realm (owned)**. It does not say the items arrived or add four items
+to held inventory. When Wild later sees and reconciles the inbox, or when
+you collect the items, the send row remains.
+
+Wild uses the same native confirmation for manual mail and mail rules.
+It records a send only when it can identify one pending send and its
+confirmation. Messages with only gold or text require readable native gold
+and attachment data. Unsupported or ambiguous sends can be missing from
+this list. It is not complete server history or proof of delivery.
+
+Use `/wild ledger [profile|bags|equipped|bank|inbox] [<character-realm>]`
+to choose a view. Use `/wild ledger outgoing all` to see all retained sends,
+or `/wild ledger outgoing recipient Briar-Realm` to filter them. Use
+`sender` in place of `recipient` to filter by sender. Omit the character to
+use the one signed in.
+
+For Lua, use `Wild.OpenCharacterLedger(view, characterKey, mailFilter)`.
+`Wild.GetLedgerCharacters()`, `Wild.GetLedgerProfile(characterKey)`,
+`Wild.GetLedgerStorage(characterKey, location)`, and
+`Wild.GetOutgoingMail(mailFilter, characterKey)` return copies, not live
+references to saved data. An unobserved profile or storage location returns `nil`.
+The storage locations are `bags`, `equipped`, `bank`, and `mail`.
+The mail filters are `all`, `sender`, and `recipient`.
 
 ## Cross-character inventory
 
@@ -724,8 +785,9 @@ totals, history retention, and unchanged vendor intervals. Restock fixtures
 cover pack quantities, limited stock and gold, and unconfirmed purchases.
 Other fixtures cover container discovery and event sequencing, plus the Soiree
 API shapes and manual fallback. Mail fixtures cover native send-field preparation and full Forever
-recipient names. Inventory fixtures cover confirmed sends, incomplete inbox
-data, and storage refreshes. Mailbox fixtures cover the native open sequence,
+recipient names. Ledger fixtures cover a saved-state character switch, scoped
+observations, unavailable storage, read-only browsing, and separate confirmed
+send history. Mailbox fixtures cover the native open sequence,
 tab selection, single-stack pickup, gold collection and logging, and scoped
 bulk actions with confirmations.
 WoW APIs are simulated because they are unavailable outside the client.

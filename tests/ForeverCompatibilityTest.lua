@@ -18,7 +18,7 @@ end
 local function NewEnvironment(mode)
     local state = {
         frames = {}, bags = {}, reads = {}, messages = {}, surname = "Family",
-        timers = {}, requests = {}, bankTypes = { [0] = true, [2] = false },
+        timers = {}, requests = {}, bankTypes = { [0] = true, [2] = false }, purchasedTabs = {},
     }
     local bagIndex = { Backpack = 0, ReagentBag = 5, Characterbanktab = -2 }
     local characterTabs, accountOffset, accountTabs = 6, 11, 5
@@ -71,6 +71,10 @@ local function NewEnvironment(mode)
         C_Container = {
             GetContainerNumSlots = function(bag)
                 state.reads[bag] = true
+                if bag == 0 then return 16 end
+                for _, tab in ipairs(state.purchasedTabs) do
+                    if bag == tab then return 20 end
+                end
                 return #(state.bags[bag] or {})
             end,
             GetContainerItemInfo = function(bag, slot) return (state.bags[bag] or {})[slot] end,
@@ -85,6 +89,7 @@ local function NewEnvironment(mode)
         C_Bank = {
             CanViewBank = function(bankType) return state.bankTypes[bankType] == true end,
             CanUseBank = function(bankType) return state.bankTypes[bankType] == true end,
+            FetchPurchasedBankTabIDs = function() return state.purchasedTabs end,
         },
         C_PlayerInteractionManager = { IsInteractingWithNpcOfType = function() return false end },
     }, { __index = _G })
@@ -135,6 +140,7 @@ local tests = {
     end },
     { "Forever character snapshots include the base bank and all eight bank bags", function()
         local Wild, state, _, Put = NewEnvironment("forever")
+        state.purchasedTabs = { 6, 7, 8, 9, 10, 11, 12, 13, 14 }
         for _, bag in ipairs({ 6, 12, 13, 14 }) do Put(bag, bag == 6 and 1 or bag - 10) end
         Wild.SnapshotBank()
         local snapshot = Wild.GetClientData().datastore.characters[Wild.GetCharKey()].bank
@@ -142,7 +148,7 @@ local tests = {
         for _, item in ipairs(snapshot) do count = count + item.count end
         Equal(count, 10)
         Equal(#snapshot, 4)
-        for _, bag in ipairs({ 12, 13, 14 }) do Equal(state.reads[bag], true) end
+        for _, bag in ipairs(state.purchasedTabs) do Equal(state.reads[bag], true) end
         Equal(state.reads[-2], nil, "The bank bag equipment index is not a storage container")
     end },
     { "shared bank enumeration follows each client's enum rather than Retail offsets", function()

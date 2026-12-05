@@ -36,6 +36,10 @@ local function ActionEntries(Wild, action)
 end
 
 local function NewEnvironment(...)
+    local files, observeMail = { ... }, false
+    for _, file in ipairs(files) do
+        if file == "CharacterData.lua" then observeMail = true end
+    end
     local Wild = { db = {
         intents = {}, mail = { autoOpen = false, autoSend = true }, advanced = {
             debug = false, ruleDelay = 0, passDelay = 0, bankStartDelay = 0,
@@ -72,7 +76,7 @@ local function NewEnvironment(...)
         date = function() return "2026-10-11 12:00:00" end,
         GetMoney = function() return state.money end,
         InCombatLockdown = function() return state.combat end,
-        C_Mail = { IsCommandPending = function() return state.mailPending end },
+        C_Mail = { IsCommandPending = function() return state.mailPending == true end },
         GetMoneyString = function(amount) return amount .. " copper" end,
         MerchantFrame = { selectedTab = 1, IsShown = function() return state.merchantOpen end },
         MERCHANT_HIGH_PRICE_COST = 1500000,
@@ -229,12 +233,27 @@ local function NewEnvironment(...)
     env.SendMail = function(recipient, subject)
         state.sent[#state.sent + 1] = recipient
         state.subject = subject
+        if observeMail then state.mailPending = true end
+    end
+    if observeMail then
+        env.WOW_PROJECT_ID, env.WOW_PROJECT_MAINLINE = 1, 1
+        env.WildDB = Wild.db
+        env.time = function() return state.time end
+        env.SetSendMailMoney, env.SetSendMailCOD = function() end, function() end
+        env.hooksecurefunc = function(name, callback)
+            local original = assert(env[name])
+            env[name] = function(...) original(...); callback(...) end
+        end
     end
     env.SendMailMailButton = {
         IsEnabled = function() return state.sendEnabled end,
         Click = function()
             if not state.sendEnabled then return end
             state.sendEnabled = false
+            if observeMail then
+                env.SetSendMailCOD(0)
+                env.SetSendMailMoney(0)
+            end
             env.SendMail(env.SendMailNameEditBox:GetText(), env.SendMailSubjectEditBox:GetText(), env.SendMailBodyEditBox:GetText())
         end,
     }
@@ -289,10 +308,13 @@ local function NewEnvironment(...)
         end
         return total
     end
-    for _, file in ipairs({ ... }) do Load(file) end
+    for _, file in ipairs(files) do Load(file) end
     local function Fire(event, ...)
         if event == "MAIL_SHOW" then state.mailOpen = true end
         if event == "MAIL_CLOSED" then state.mailOpen = false end
+        if observeMail and (event == "MAIL_SEND_SUCCESS" or event == "MAIL_FAILED") then
+            state.mailPending = false
+        end
         if event == "MAIL_SEND_SUCCESS" then
             state.attachments = {}
             env.SendMailNameEditBox:SetText("")
@@ -1395,6 +1417,28 @@ local tests = {
         RunTimers()
         Equal(#state.sent, 2)
         Equal(state.subject, "Wild: 2 item(s)")
+    end },
+    { "a rule send creates one Ledger record independently of its item action log", function()
+        local Wild, state, Fire, RunTimers = NewEnvironment("CharacterData.lua", "Mail.lua")
+        Fire("ADDON_LOADED", "Wild")
+        state.bags[0] = { Item(2), Item(3) }
+        Wild.db.intents = { { action = "mail", recipient = "Alt-Realm", groups = { {} } } }
+        Fire("MAIL_SHOW"); RunTimers(); RunTimers()
+        Equal(#state.sent, 1)
+        Equal(#Wild.GetOutgoingMail(), 0)
+        Fire("MAIL_SEND_SUCCESS"); Fire("MAIL_SEND_SUCCESS")
+        local sends = Wild.GetOutgoingMail()
+        Equal(#sends, 1)
+        Equal(sends[1].sender, "Test-Realm")
+        Equal(sends[1].recipient, "Alt-Realm")
+        Equal(sends[1].recipientCharacter, nil)
+        Equal(sends[1].copper, 0)
+        Equal(sends[1].items[1].count, 2)
+        Equal(sends[1].items[2].count, 3)
+        Equal(ActionEntries(Wild, "mail")[1].count, 5)
+        local total, _, sent = Wild.GetItemTotal(sends[1].items[1].itemID)
+        Equal(total, 0)
+        Equal(sent[1].count, 5)
     end },
     { "missing native mail controls stop the queue before moving items", function()
         local Wild, state, Fire, RunTimers, _, _, _, _, Messages, env = NewEnvironment("Bank.lua", "Mail.lua")

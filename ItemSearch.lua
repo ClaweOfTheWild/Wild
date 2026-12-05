@@ -17,15 +17,18 @@ local function HideOwnedTooltip(owner)
     if GameTooltip:IsOwned(owner) then GameTooltip:Hide() end
 end
 
-local function ShowResultTooltip(row)
-    local item = row:GetElementData()
-    GameTooltip:SetOwner(row, "ANCHOR_RIGHT")
+function Wild.ShowRecordedItemTooltip(owner, item)
+    GameTooltip:SetOwner(owner, "ANCHOR_RIGHT")
     if item.link and item.link:find("|Hitem:", 1, true) then
         GameTooltip:SetHyperlink(item.link)
     else
         GameTooltip:SetItemByID(item.itemID)
     end
     GameTooltip:Show()
+end
+
+local function ShowResultTooltip(row)
+    Wild.ShowRecordedItemTooltip(row, row:GetElementData())
 end
 
 local function UpdateResultDetails(row, item, loading)

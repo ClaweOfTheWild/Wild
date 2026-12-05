@@ -958,7 +958,7 @@ local function DefinePages()
         "reputationCollapsedHeaders", "currencyCollapseMode", "currencyCollapsedHeaders",
     }, {
         "vendorAutoRepair", "vendorRepairUseGuild", "reputationCollapseMode", "currencyCollapseMode",
-    }, nil, "Set repair preferences and choose how the game groups reputation and currency lists.")
+    }, nil, "Browse the Character Ledger. Set repair preferences and choose how the game groups reputation and currency lists.")
     CreateItemSearchPage()
     CreateFiltersPage("Auction House", "auctionHouse", "auctionhouse")
     CreateFiltersPage("Crafting Orders", "craftingOrders", "craftingorders")
@@ -1091,6 +1091,12 @@ function Wild.RefreshSettingsWindow(key, source)
     RefreshBindings(activePage, key)
     if activePage.editor and source ~= SOURCE and MatchesKey(key, activePage.canvasPrefix) then
         activePage.editor:OnRefresh()
+    end
+end
+
+function Wild.RefreshCharacterLedger(source)
+    if activePage and activePage.name == "Character" and window:IsVisible() and activePage.editor then
+        activePage.editor:RefreshLedger(source)
     end
 end
 
@@ -1332,3 +1338,10 @@ end
 
 Wild.OpenNativeSettings = Wild.OpenSettings
 Wild.ToggleSettings = Wild.OpenSettings
+
+function Wild.OpenCharacterLedger(view, characterKey, mailFilter)
+    if not Wild.OpenSettings("Character") then return false end
+    local ok, reason = activePage.editor:SelectLedger(view, characterKey, mailFilter)
+    if not ok then Warn(reason) end
+    return ok
+end
