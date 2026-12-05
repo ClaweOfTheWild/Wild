@@ -5,7 +5,7 @@ local refreshingPanels = false
 local MENU_MAX_HEIGHT = 360
 
 local function SetSetting(key, value, source)
-    if not refreshingPanels then Wild.SetSetting(key, value, source or "native") end
+    if not refreshingPanels then Wild.SetSetting(key, value, source or "settings") end
 end
 
 local function RefreshPanel(panel, callback)
@@ -783,7 +783,7 @@ end
 -- ============================================================
 local function CreateCharacterTab(namespace)
     local panel = CreateFrame("Frame")
-    local source = "native"
+    local source = "settings"
 
     local scrollFrame = CreateFrame("ScrollFrame", nil, panel, "UIPanelScrollFrameTemplate")
     scrollFrame:SetPoint("TOPLEFT", 0, 0)
@@ -1207,7 +1207,7 @@ local function CreateAuctionHouseTab()
                     cb:SetScript("OnClick", function(self)
                         local checked = self:GetChecked()
                         Wild.db.auctionHouse.filters[self.enumVal] = checked
-                        Wild.NotifySettingsChanged("auctionHouse.filters", "native")
+                        Wild.NotifySettingsChanged("auctionHouse.filters", "settings")
                         PlaySound(checked and SOUNDKIT.IG_MAINMENU_OPTION_CHECKBOX_ON or SOUNDKIT.IG_MAINMENU_OPTION_CHECKBOX_OFF)
                     end)
                     filterCBs[#filterCBs + 1] = cb
@@ -1370,7 +1370,7 @@ local function CreateCraftingOrdersTab()
                     cb:SetScript("OnClick", function(self)
                         local checked = self:GetChecked()
                         Wild.db.craftingOrders.filters[self.enumVal] = checked
-                        Wild.NotifySettingsChanged("craftingOrders.filters", "native")
+                        Wild.NotifySettingsChanged("craftingOrders.filters", "settings")
                         PlaySound(checked and SOUNDKIT.IG_MAINMENU_OPTION_CHECKBOX_ON or SOUNDKIT.IG_MAINMENU_OPTION_CHECKBOX_OFF)
                     end)
                     filterCBs[#filterCBs + 1] = cb
@@ -1565,7 +1565,7 @@ local function CreateTooltipTab(namespace)
     previewHint:SetText(
         "|cff888888Visibility modes:|r\n" ..
         "|cffffffffAlways|r |cff888888\226\128\148 show on every item tooltip|r\n" ..
-        "|cffffffffWild Settings Open|r |cff888888\226\128\148 while Wild's native settings are visible|r\n" ..
+        "|cffffffffWild Settings Open|r |cff888888\226\128\148 while the Wild window is open|r\n" ..
         "|cffffffffShift/Ctrl/Alt Held|r |cff888888\226\128\148 only while holding that modifier key|r\n" ..
         "|cffffffffNever|r |cff888888\226\128\148 line is disabled|r"
     )
@@ -1592,7 +1592,7 @@ end
 -- ============================================================
 local function CreateAutoReplyTab(namespace)
     local panel = CreateFrame("Frame")
-    local source = "native"
+    local source = "settings"
 
     local scrollFrame = CreateFrame("ScrollFrame", nil, panel, "UIPanelScrollFrameTemplate")
     scrollFrame:SetPoint("TOPLEFT", 0, 0)
@@ -1737,7 +1737,7 @@ end
 -- ============================================================
 local function CreateDungeonBarTab(namespace)
     local panel = CreateFrame("Frame")
-    local source = "native"
+    local source = "settings"
 
     local scrollFrame = CreateFrame("ScrollFrame", nil, panel, "UIPanelScrollFrameTemplate")
     scrollFrame:SetPoint("TOPLEFT", 0, 0)
@@ -2216,7 +2216,7 @@ local function CreateDialogKeyTab()
         local binding = (IsControlKeyDown() and "CTRL-" or "") ..
             (IsAltKeyDown() and "ALT-" or "") ..
             (IsShiftKeyDown() and "SHIFT-" or "") .. key
-        Wild.SetDialogKey(binding, "native")
+        Wild.SetDialogKey(binding, "settings")
         StopCapture()
     end)
     capture:RegisterEvent("PLAYER_REGEN_DISABLED")
@@ -2758,7 +2758,7 @@ end
 -- ============================================================
 local function CreateIntentRulesTab(namespace)
     local panel = CreateFrame("Frame")
-    local source = "native"
+    local source = "settings"
 
     local scrollFrame = CreateFrame("ScrollFrame", nil, panel, "UIPanelScrollFrameTemplate")
     scrollFrame:SetPoint("TOPLEFT", 0, 0)
@@ -2818,19 +2818,39 @@ local function CreateIntentRulesTab(namespace)
     intentScroll:SetPoint("BOTTOMRIGHT", -26, 4)
 
     local intentScrollChild = CreateFrame("Frame")
-    intentScrollChild:SetWidth(intentScroll:GetWidth() or 460)
-    intentScrollChild:SetHeight(1)
+    intentScrollChild:SetSize(460, 1)
     intentScroll:SetScrollChild(intentScrollChild)
-    intentScroll:SetScript("OnSizeChanged", function(self, w)
-        if w and w > 0 then intentScrollChild:SetWidth(w) end
-    end)
 
     local emptyText = intentScrollChild:CreateFontString(nil, "ARTWORK", "GameFontHighlightSmall")
     emptyText:SetPoint("TOPLEFT", 4, -6)
     emptyText:SetText("|cff666666No intents configured. Click 'Add Intent' to create one.|r")
 
+    local SUMMARY_LEFT, SUMMARY_RIGHT = 30, 82
     local intentRows = {}
     local RefreshIntentList
+
+    local function LayoutIntentRows(width)
+        if width <= 0 then return end
+        intentScrollChild:SetWidth(width)
+        local textWidth = math.max(1, width - SUMMARY_LEFT - SUMMARY_RIGHT)
+        local yOffset = 0
+        for _, row in ipairs(intentRows) do
+            if not row:IsShown() then break end
+            row:SetPoint("TOPLEFT", intentScrollChild, "TOPLEFT", 0, -yOffset)
+            row:SetWidth(width)
+            row.text:SetWidth(textWidth)
+            local height = math.max(24, math.ceil(row.text:GetStringHeight()) + 8)
+            row:SetHeight(height)
+            yOffset = yOffset + height + 2
+        end
+        intentScrollChild:SetHeight(math.max(1, yOffset))
+        listFrame:SetHeight(math.max(30, math.min(yOffset + 8, 300)))
+        UpdateIntentsScrollHeight()
+    end
+
+    intentScroll:HookScript("OnSizeChanged", function(_, width)
+        if width ~= intentScrollChild:GetWidth() then LayoutIntentRows(width) end
+    end)
 
     -- Add Intent button
     local addBtn = CreateFrame("Button", nil, sc, "UIPanelButtonTemplate")
@@ -4687,20 +4707,18 @@ local function CreateIntentRulesTab(namespace)
         local intents = Wild.db and Wild.db.intents or {}
         emptyText:SetShown(#intents == 0)
 
-        local yOffset = 0
         for i, intent in ipairs(intents) do
             local row = intentRows[i]
             if not row then
                 row = CreateFrame("Frame", nil, intentScrollChild)
-                row:SetHeight(24)
                 row.enableBtn = CreateFrame("CheckButton", nil, row, "InterfaceOptionsCheckButtonTemplate")
                 row.enableBtn:SetPoint("LEFT", 2, 0)
                 row.enableBtn:SetScale(0.75)
                 row.enableBtn.Text:SetText("")
                 row.text = row:CreateFontString(nil, "ARTWORK", "GameFontHighlightSmall")
-                row.text:SetPoint("LEFT", row.enableBtn, "RIGHT", 4, 0)
-                row.text:SetPoint("RIGHT", row, "RIGHT", -82, 0)
+                row.text:SetPoint("LEFT", SUMMARY_LEFT, 0)
                 row.text:SetJustifyH("LEFT")
+                row.text:SetNonSpaceWrap(true)
                 row.upBtn = CreateFrame("Button", nil, row)
                 row.upBtn:SetSize(16, 16)
                 row.upBtn:SetPoint("RIGHT", -62, 0)
@@ -4736,8 +4754,6 @@ local function CreateIntentRulesTab(namespace)
                 intentRows[i] = row
             end
 
-            row:SetPoint("TOPLEFT", intentScrollChild, "TOPLEFT", 0, -yOffset)
-            row:SetPoint("RIGHT", intentScrollChild, "RIGHT", 0, 0)
             row.text:SetText(Wild.GetIntentSummary(intent))
             row.enableBtn:SetChecked(intent.enabled ~= false)
 
@@ -4774,14 +4790,10 @@ local function CreateIntentRulesTab(namespace)
             end)
 
             row:Show()
-            yOffset = yOffset + 26
         end
 
-        intentScrollChild:SetHeight(math.max(1, yOffset))
-        listFrame:SetHeight(math.max(30, math.min(yOffset + 8, 300)))
-        local containerWidth = intentScroll:GetWidth()
-        if containerWidth > 0 then intentScrollChild:SetWidth(containerWidth) end
-        UpdateIntentsScrollHeight()
+        local width = intentScroll:GetWidth()
+        LayoutIntentRows(width > 0 and width or intentScrollChild:GetWidth())
     end
 
     panel:SetScript("OnShow", function()
@@ -4797,7 +4809,7 @@ end
 
 local function CreateActorsTab(namespace)
     local panel = CreateFrame("Frame")
-    local source = "native"
+    local source = "settings"
 
     local scrollFrame = CreateFrame("ScrollFrame", nil, panel, "UIPanelScrollFrameTemplate")
     scrollFrame:SetPoint("TOPLEFT", 0, 0)
@@ -5255,7 +5267,7 @@ local function CreateVolumeTab()
     timeout:SetNumeric(false)
     timeout:SetMaxLetters(12)
     timeout:SetScript("OnEnterPressed", function(self)
-        if Wild.SetSetting("volumeControl.autoHideDelay", tonumber(self:GetText()), "native") then
+        if Wild.SetSetting("volumeControl.autoHideDelay", tonumber(self:GetText()), "settings") then
             self:ClearFocus()
         end
     end)
@@ -5452,7 +5464,7 @@ local function CreateContainerListTab()
     add:SetSize(150, 24)
     add:SetPoint("TOPLEFT", description, "BOTTOMLEFT", 0, -12)
     add:SetText("Add by Item ID")
-    add:SetScript("OnClick", function() StaticPopup_Show("WILD_CONTAINER_ID") end)
+    add:SetScript("OnClick", function() Wild.PromptForContainerID() end)
     local empty = sc:CreateFontString(nil, "ARTWORK", "GameFontHighlightSmall")
     empty:SetPoint("TOPLEFT", add, "BOTTOMLEFT", 0, -16)
     empty:SetText("No containers saved. Found containers are added automatically, even when auto-open is off.")

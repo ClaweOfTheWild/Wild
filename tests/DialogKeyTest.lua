@@ -570,12 +570,10 @@ local tests = {
         local Wild, state, Popup, Key = NewEnvironment()
         Wild.SetFeatureEnabled("dialog", true)
         Popup("TEST_CONFIRM")
-        Wild.nativeSettingsVisible = true
-        Wild.UpdateSettingsVisibility()
+        Wild.UpdateSettingsVisibility(true)
         Key("SPACE")
         Equal(state.clicks, 0)
-        Wild.nativeSettingsVisible = false
-        Wild.UpdateSettingsVisibility()
+        Wild.UpdateSettingsVisibility(false)
         Key("SPACE")
         Equal(state.clicks, 1)
     end },
@@ -583,12 +581,10 @@ local tests = {
         local Wild, state, Popup, Key = NewEnvironment()
         Wild.SetFeatureEnabled("dialog", true)
         Popup("TEST_CONFIRM")
-        Wild.nativeSettingsVisible = true
-        Wild.UpdateSettingsVisibility()
+        Wild.UpdateSettingsVisibility(true)
         Key("SPACE")
         Equal(state.clicks, 0)
-        Wild.nativeSettingsVisible = false
-        Wild.UpdateSettingsVisibility()
+        Wild.UpdateSettingsVisibility(false)
         Key("SPACE")
         Equal(state.clicks, 1)
     end },
@@ -666,12 +662,10 @@ local tests = {
             Key("SPACE")
             Equal(state.clicks, 0)
             state.focus = nil
-            Wild.nativeSettingsVisible = true
-            Wild.UpdateSettingsVisibility()
+            Wild.UpdateSettingsVisibility(true)
             Key("SPACE")
             Equal(state.clicks, 0)
-            Wild.nativeSettingsVisible = false
-            Wild.UpdateSettingsVisibility()
+            Wild.UpdateSettingsVisibility(false)
             state.combat = true
             Fire("PLAYER_REGEN_DISABLED")
             Key("SPACE")

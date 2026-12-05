@@ -42,5 +42,5 @@ Speed.lua
 ErrorText.lua
 DialogKey.lua
 SlashCommands.lua
-NativeSettings.lua
+SettingsWindow.lua
 Settings.lua

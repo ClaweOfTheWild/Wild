@@ -1034,15 +1034,15 @@ local function SetContainerSettings(key, value)
 end
 
 function Wild.NotifySettingsChanged(key, source)
-    if Wild.RefreshNativeSettings then Wild.RefreshNativeSettings(key, source) end
+    if Wild.RefreshSettingsWindow then Wild.RefreshSettingsWindow(key, source) end
     if Wild.UpdateItemSearchLauncher and (not key or key == "itemSearch" or key:match("^itemSearch%.")) then
         Wild.UpdateItemSearchLauncher()
     end
     if Wild.OnMailPlanSettingsChanged then Wild.OnMailPlanSettingsChanged(key) end
 end
 
-function Wild.UpdateSettingsVisibility()
-    Wild.settingsVisible = Wild.nativeSettingsVisible == true
+function Wild.UpdateSettingsVisibility(visible)
+    Wild.settingsVisible = visible == true
     if Wild.UpdateDialogKey then Wild.UpdateDialogKey() end
 end
 

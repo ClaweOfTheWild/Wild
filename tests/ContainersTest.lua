@@ -471,7 +471,7 @@ local tests = {
     { "the bag slot is revalidated after discovery refreshes", function()
         local Wild, state, Fire, Put = NewEnvironment({ containers = { autoOpenNew = true } })
         Put(0, 1, 100)
-        Wild.RefreshNativeSettings = function()
+        Wild.RefreshSettingsWindow = function()
             Put(0, 1, 999, 1, false)
         end
         Fire("PLAYER_ENTERING_WORLD")
@@ -691,7 +691,7 @@ local tests = {
         file:close()
         local containers = assert(toc:find("Containers.lua", 1, true))
         assert(containers < toc:find("SlashCommands.lua", 1, true))
-        assert(containers < toc:find("NativeSettings.lua", 1, true))
+        assert(containers < toc:find("SettingsWindow.lua", 1, true))
     end },
 }
 

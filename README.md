@@ -6,15 +6,20 @@ call its public functions on the `Wild` table. It targets Retail 12.1.5
 (`120105`) and Forever 1.60.1 (`16001`) using the game's Lua 5.1 environment
 without addon libraries.
 
-Open **Settings > AddOns > Wild** with `/wild`. Select **Commands** or enter
-`/wild help` to see the alphabetical command list. Click a command and press
-Ctrl+C to copy its syntax. Replace placeholders before you run it.
-Settings are stored in `WildDB`; the settings UI, slash commands, and public
-setters share that store.
+Enter `/wild` to open the **Wild** window. Drag its header to move it, or
+select **Close** to hide it. Use the navigation on the left to select a page.
+The window does not open Blizzard Settings or block input outside its bounds.
+The legacy `/wild native [<page>]` shortcut opens the same window.
 
-Click the number beside a slider to enter an exact value. Press Enter to save,
-or press Escape to cancel. If the field loses focus before you press Enter,
-the saved value does not change.
+Select **Commands** or enter `/wild help` to see the alphabetical command
+list. Select a command and press Ctrl+C to copy its syntax. Replace the
+placeholders before you run it.
+
+Changes apply immediately. The window, slash commands, and public setters
+share `WildDB`. **Defaults** restores the current page's settings without
+clearing rules, actors, or collected data. For an exact slider value, select
+the number beside the slider and press Enter to save. Press Escape or leave
+the field to cancel the edit.
 
 World-event helpers are grouped under **Wild > Events**. Retail has separate pages
 for **Darkmoon Faire** and **Saltheril's Soiree**. `/wild native events` opens
@@ -37,7 +42,7 @@ Client detection is automatic. `/wild client` prints `retail` or `forever`;
 Forever keeps its native group finder manual. Retail Quick Apply, queue role
 automation, keystone tracking, Mythic+ auto-reply, delve automation, and the
 Soiree advisor are unavailable in Forever. Wild does not turn a group-selection
-click into a player invitation. The native LFG settings page explains this
+click into a player invitation. The **LFG** page explains this
 instead of offering controls that cannot work.
 
 Saved choices are preserved when a feature is unavailable. `Wild.GetSetting`
@@ -127,7 +132,7 @@ not the full WoW item catalog.
 
 Run `/wild itemsearch on` to show the magnifying-glass button. Left-click it
 to open the window. Drag it to move it. Right-click it to open
-**Settings > AddOns > Wild > Item Search**, where you can show, hide, or lock
+**Wild > Item Search**, where you can show, hide, or lock
 the button. `/wild itemsearch lock` and `/wild itemsearch unlock` also control
 the lock. Wild saves the button's position and lock between sessions. The
 green W button keeps its volume and settings shortcuts.
@@ -156,7 +161,7 @@ attachments and removes unverified sends from the results after 30 days.
 
 ## Use the Wild mailbox
 
-Turn on **Use Wild mailbox** in **Settings > AddOns > Wild > Mail**, or run
+Turn on **Use Wild mailbox** in **Wild > Mail**, or run
 `/wild inbox on`. Wild replaces the standard mailbox window with three tabs.
 Drag the bottom-right corner to resize the window. Turn the setting off to
 restore the standard mailbox. The setting is off by default.
@@ -204,7 +209,7 @@ Select **Collect gold** in the standard Inbox or on **List** or **Items** in
 Wild Mail. It collects gold from all mail WoW has loaded, regardless of which
 letters you checked. It leaves items in place and skips C.O.D. and GM mail.
 To collect gold when you open a mailbox, turn on **Collect only gold on open**
-under **Settings > AddOns > Wild > Mail**. It is off by default and takes
+on **Wild > Mail**. It is off by default and takes
 precedence over **Collect incoming mail automatically** when both are on.
 For manual collection only, leave both automatic collection options off.
 
@@ -280,8 +285,7 @@ reason message.
 ## Volume panel timeout
 
 Enable the green W button with `/wild volume on`. Left-click it to open the
-volume panel. Right-click it to open **Settings > AddOns > Wild**, the same
-page as `/wild`.
+volume panel. Right-click it to open **Wild**, the same window as `/wild`.
 
 The default timeout is five seconds. The timer starts each time
 the panel opens, even if you do not change a volume. Each click or adjustment
@@ -289,7 +293,7 @@ restarts it. While you hold a control, the timer waits until you release it.
 Hover alone does not stop the timer. Only the panel hides; the Wild icon button
 stays available. The button uses the same green W as Wild's addon-list icon.
 
-Open **Settings > AddOns > Wild > Volume** with `/wild native volume`.
+Open **Wild > Volume** with `/wild native volume`.
 **Auto-hide timeout (seconds)** sets the delay. Its number field accepts
 fractions and values above the slider's 30-second range. Set `0` to keep the
 panel open until you close it. For example, `/wild volume timeout 2.5` sets
@@ -311,11 +315,11 @@ When enabled, the total overlay appears as equipment data becomes available at
 login or after `/reload`. You do not need to open the character panel.
 
 Use `/wild durability on` to show all three overlays. Configure each overlay in
-**Settings > AddOns > Wild > Durability**.
+**Wild > Durability**.
 
 ## Auto-open bag containers
 
-Open **Settings > AddOns > Wild > Containers**, or run `/wild containers`.
+Open **Wild > Containers**, or run `/wild containers`.
 **Auto-open newly discovered containers** is off by default. Wild still
 discovers loot containers in your bags and saves each item ID with auto-open
 disabled. Enable this default to save later discoveries with auto-open enabled
@@ -353,7 +357,7 @@ seconds, Wild warns and skips that ID until a manual scan or per-item setting
 change. An open loot window can remain under your control beyond this timeout.
 The shared **Include reagent bag** setting applies to discovery and item selection.
 
-The native page's Defaults restore the discovery default without clearing the
+Page **Defaults** restores the discovery default without clearing the
 list or changing per-item choices. The explicit `/wild reset` resets settings
 and clears this client's container list and inventory records. It preserves
 other clients' records and the archive. Later bag scans rediscover items disabled.
@@ -484,7 +488,7 @@ descriptions, assume missing effects are zero, or reuse a previous week's offers
 2. Open Saltheril's invitation selector. The advisor opens with blank preview
    fields. Drag it aside to keep the native previews visible. To open it
    manually without enabling automatic display, use `/wild soiree show` or
-   **Show Advisor Now** on the event's native settings page.
+   **Show Advisor Now** on the event's settings page.
 3. Copy each invitation into its row. The four reputation columns are changes
    to the named factions, not current standings. Include the minus sign for
    losses, and explicitly enter `0` for unlisted factions. Enter `0` or `1`
@@ -574,7 +578,7 @@ outcomes, including self-explanatory configuration and slash-command coverage.
 
 ## Restock from vendors
 
-In **Settings > AddOns > Wild > Intent Rules**, select **Add Intent**, then
+In **Wild > Intent Rules**, select **Add Intent**, then
 select **Restock**. Enter the **Item ID** and **Bag target**. Saving an enabled
 rule lets Wild spend gold when you open a vendor that sells the item. For
 example, with 8 in your bags and a target of 20, Wild buys up to 12.
@@ -605,7 +609,7 @@ input.
 
 The **Intent rule bypass key** is **Shift** by default. Hold the configured key
 until the bank, guild bank, vendor, or mailbox opens. Wild does not start
-intent rules for that visit. In **Settings > AddOns > Wild**, select **Ctrl**
+intent rules for that visit. In the **Wild** window, select **Ctrl**
 or **Alt** to change the key. Select **None** to turn off the shortcut.
 
 At the mailbox, the shortcut also skips automatic collection of incoming
@@ -710,7 +714,7 @@ lua tests\LootTest.lua
 lua tests\QuestsTest.lua
 lua tests\SoireePlannerTest.lua
 lua tests\SoireeAdvisorTest.lua
-lua tests\NativeSettingsTest.lua
+lua tests\SettingsWindowTest.lua
 lua tests\VolumeControlTest.lua
 lua tests\SpeedIndicatorTest.lua
 ```
@@ -732,9 +736,21 @@ Volume fixtures cover opening without adjustments, interaction resets, held
 controls, cancellation, and shared timeout settings. A live client check must
 confirm slider dragging and panel layout.
 For the mailbox, [verify layout, selective collection, and sending in both clients](docs/mailbox/design.md#testing-strategy).
-Native settings fixtures cover inline numeric entry, draft cancellation, row
-reuse, and alphabetical command discovery and copying. Check number-field
-placement and command list scrolling in both clients.
+Settings window fixtures cover opening, closing, moving, and changing pages.
+They exercise the controls, command copying, page defaults, and client feature
+availability. They simulate frame APIs and do not verify rendering, input
+routing, or taint in WoW. On an isolated Retail and Forever installation:
+
+1. Open `/wild` with Blizzard Settings open. Drag Wild by its header. Verify
+   that game controls outside it still work and pending game settings stay intact.
+2. Change the UI scale and verify that Close, the navigation, the editors, and
+   the command list remain visible or scrollable. Check the icon, title font,
+   and text contrast. Check that long Intent Rules summaries wrap without
+   hiding other rows.
+3. Copy a command, edit an exact number, and use page Defaults. Verify that
+   capture cancels when you leave Dialog Key or enter combat, tooltip previews
+   follow the window, and Forever omits Retail-only controls.
+
 Quest fixtures cover the Forever Scourgestone quest IDs, full-batch selection,
 and confirmation order. A live Forever check must confirm whether each
 officer's quest list returns after the reward.
@@ -747,6 +763,9 @@ normal position and that hidden messages still play their normal sounds.
 
 ## Sources
 
+- [National Park Bold](https://github.com/benhoepner/National-Park/tree/ef0531a85a833b90713743639e3c5ffb8e345833)
+  is included under the [SIL Open Font License](Media/NationalPark-OFL.txt).
+  Wild uses it for titles and falls back to a game font if it cannot load.
 - [Pinned Retail native mail preparation](https://github.com/Gethe/wow-ui-source/blob/18c6d677b605b312f3d813d498404631fb941977/Interface/AddOns/Blizzard_MailFrame/MailFrame.lua)
 - [Pinned Forever native mail preparation](https://github.com/Gethe/wow-ui-source/blob/17ed2c3e8471cdc3806ab0d26a082be7c67d3d7c/Interface/AddOns/Blizzard_MailFrame/MailFrame.lua)
 - [Pinned Retail bag-container API](https://github.com/Gethe/wow-ui-source/blob/18c6d677b605b312f3d813d498404631fb941977/Interface/AddOns/Blizzard_APIDocumentationGenerated/ContainerDocumentation.lua)

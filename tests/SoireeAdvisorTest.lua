@@ -472,7 +472,7 @@ local tests = {
         file:close()
         local advisor = assert(toc:find("Soiree.lua", 1, true))
         assert(advisor < toc:find("SlashCommands.lua", 1, true))
-        assert(advisor < toc:find("NativeSettings.lua", 1, true))
+        assert(advisor < toc:find("SettingsWindow.lua", 1, true))
         assert(advisor < toc:find("Settings.lua", 1, true))
     end },
 }
