@@ -5495,8 +5495,8 @@ local function CreateErrorTextTab()
     hint:SetPoint("TOPLEFT", title, "BOTTOMLEFT", 0, -8)
     hint:SetPoint("RIGHT", panel, "RIGHT", -28, 0)
     hint:SetJustifyH("LEFT")
-    hint:SetText("Checked messages are hidden. Built-in errors and notices start hidden. " ..
-        "New unrecognized messages appear below and in the list. Sounds are unchanged.")
+    hint:SetText("Checked messages are hidden. Quest progress and completion start visible. " ..
+        "Other built-in messages start hidden. New unrecognized messages appear below and in the list. Sounds are unchanged.")
 
     local add = CreateFrame("Button", nil, panel, "UIPanelButtonTemplate")
     add:SetSize(150, 24)

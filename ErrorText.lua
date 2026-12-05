@@ -4,6 +4,11 @@ local ADDON_NAME, Wild = ...
 local MAX_RECENT = 50
 local byID, byKey, byText = {}, {}, {}
 
+local function IsQuestUpdate(key)
+    return key == "ERR_QUEST_COMPLETE_S" or key == "ERR_QUEST_OBJECTIVE_COMPLETE_S"
+        or key:match("^ERR_QUEST_ADD_") ~= nil
+end
+
 local function BuildCatalog()
     for constant, id in pairs(_G) do
         if type(constant) == "string" and constant:match("^LE_GAME_ERR_") and type(id) == "number" and not byID[id] then
@@ -13,7 +18,10 @@ local function BuildCatalog()
                 local entry = byKey[key]
                 if not entry then
                     local text = _G[key]
-                    entry = { key = key, id = id, text = type(text) == "string" and text ~= "" and text or key }
+                    entry = {
+                        key = key, id = id, text = type(text) == "string" and text ~= "" and text or key,
+                        defaultShown = IsQuestUpdate(key),
+                    }
                     byKey[key] = entry
                     if entry.text ~= key then
                         local keys = byText[entry.text] or {}
@@ -30,6 +38,12 @@ end
 
 local function GetSettings()
     return Wild.db and Wild.db.errorText
+end
+
+local function IsBuiltInShown(settings, entry)
+    local shown = settings.shown[entry.key]
+    if shown == nil then return entry.defaultShown end
+    return shown == true
 end
 
 local function ValidText(text)
@@ -54,7 +68,7 @@ function Wild.GetErrorMessages(filter)
         end
     end
     for key, entry in pairs(byKey) do
-        Add({ key = key, id = entry.id, text = entry.text, hidden = settings.shown[key] ~= true })
+        Add({ key = key, id = entry.id, text = entry.text, hidden = not IsBuiltInShown(settings, entry) })
     end
     for text, entry in pairs(settings.custom) do
         Add({ text = text, id = entry.id, hidden = entry.hidden == true, custom = true, discovered = entry.discovered })
@@ -90,7 +104,9 @@ function Wild.SetErrorMessageHidden(keyOrText, hidden, custom)
         end
     end
     if known then
-        settings.shown[known.key] = not hidden or nil
+        local shown = not hidden
+        if shown == known.defaultShown then shown = nil end
+        settings.shown[known.key] = shown
     elseif ValidText(keyOrText) and settings.custom[keyOrText] then
         settings.custom[keyOrText].hidden = hidden
     else
@@ -144,11 +160,11 @@ local function ShouldShow(settings, text, id)
     local custom = settings.custom[text]
     if custom and custom.hidden then return false end
     local known = byID[id]
-    if known then return settings.shown[known.key] == true end
+    if known then return IsBuiltInShown(settings, known) end
     local keys = (id == nil or id == LE_GAME_ERR_SYSTEM) and byText[text]
     if keys then
         for _, key in ipairs(keys) do
-            if settings.shown[key] then return true end
+            if IsBuiltInShown(settings, byKey[key]) then return true end
         end
         return false
     end

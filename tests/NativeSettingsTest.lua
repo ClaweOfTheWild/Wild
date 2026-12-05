@@ -1250,7 +1250,9 @@ local tests = {
             }, nil, mode)
             env._G = env
             env.LE_GAME_ERR_INV_FULL, env.ERR_INV_FULL = 3, "Inventory is full."
-            env.GetGameMessageInfo = function(id) if id == 3 then return "ERR_INV_FULL" end end
+            env.LE_GAME_ERR_QUEST_COMPLETE_S, env.ERR_QUEST_COMPLETE_S = 4, "%s completed."
+            local keys = { [3] = "ERR_INV_FULL", [4] = "ERR_QUEST_COMPLETE_S" }
+            env.GetGameMessageInfo = function(id) return keys[id] end
             local GetList = InstallItemSearchList(env, 1)
             Load("ErrorText.lua")
             Wild.InitializeErrorText()
@@ -1276,6 +1278,9 @@ local tests = {
             Equal(Wild.GetErrorMessages("ERR_INV_FULL")[1].hidden, false)
             Wild.HandleSlashCommand("errors hide 3")
             CheckEntry("ERR_INV_FULL", true)
+            CheckEntry("ERR_QUEST_COMPLETE_S", false)
+            Wild.HandleSlashCommand("errors hide 4")
+            CheckEntry("ERR_QUEST_COMPLETE_S", true)
 
             CheckEntry("9000", false)
             local log = FindChild(state, panel, function(frame) return frame.template == "InputScrollFrameTemplate" end).EditBox
@@ -1289,6 +1294,7 @@ local tests = {
             Wild.HandleSlashCommand("errors show ERR_INV_FULL")
             page:OnDefault()
             CheckEntry("Inventory is full", true)
+            CheckEntry("ERR_QUEST_COMPLETE_S", false)
             CheckEntry("Custom text", false)
             Equal(log:GetText(), "A new error.  (ID 9000)", "Keep history when resetting built-in choices")
         end

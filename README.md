@@ -418,8 +418,9 @@ reverses the Auto-Loot setting for that interaction.
 
 Open **Wild > Advanced > Error Text** or enter `/wild errors`. The list contains
 built-in errors and notices from your WoW client. Search by text, message key,
-or ID. Checked messages are hidden. Built-in messages start checked, including
-new types added by a client update. Clear a checkbox to show that text again.
+or ID. Checked messages are hidden. Quest progress, objective completion, and
+quest completion notices are visible by default. Other built-in messages start
+checked. Clear a checkbox to show a hidden message.
 If you previously disabled the blanket filter, Wild keeps the built-in messages
 from your current client visible when it first upgrades your settings.
 
@@ -428,9 +429,9 @@ Matches are case-sensitive. When an unrecognized message appears, Wild adds
 an unchecked entry to the list and records its text and ID in the copyable box.
 The box keeps the most recent 50 distinct text and ID pairs. Messages without
 an ID say **no ID**. Wild cannot read or record text that WoW restricts.
-**Defaults** hides the built-in messages again without deleting your custom
-entries or recent history. Filtering does not change sounds, chat, popups, or
-loot behavior.
+**Defaults** restores the default visibility of built-in messages without
+deleting your custom entries or recent history. Filtering does not change sounds,
+chat, popups, or loot behavior.
 
 Use `/wild errors hide <key or ID>` and `/wild errors show <key or ID>` to set
 individual choices. Use `/wild errors add <exact text>` to hide custom text,

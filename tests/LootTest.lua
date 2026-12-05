@@ -3,10 +3,13 @@
 local SCOURGESTONE = "|cff1eff00|Hitem:12843:0:0:0|h[Corruptor's Scourgestone]|h|r"
 local NONE, ITEM, MONEY, CURRENCY = 0, 1, 2, 3
 local LOOT_GONE, LOOT_ROLL_PENDING, INVENTORY_FULL, NO_FISH, SYSTEM = 101, 102, 103, 104, 1
+local QUEST_PROGRESS, QUEST_OBJECTIVE_DONE, QUEST_DONE, QUEST_LOG_FULL = 201, 202, 203, 204
 local ROLL_PENDING_MESSAGE = "That item is still being rolled for."
 local ERROR_KEYS = {
     [LOOT_GONE] = "ERR_LOOT_GONE", [LOOT_ROLL_PENDING] = "ERR_LOOT_ROLL_PENDING",
     [INVENTORY_FULL] = "ERR_INV_FULL", [NO_FISH] = "ERR_FISH_NOT_HOOKED", [SYSTEM] = "ERR_SYSTEM",
+    [QUEST_PROGRESS] = "ERR_QUEST_ADD_KILL_SII", [QUEST_OBJECTIVE_DONE] = "ERR_QUEST_OBJECTIVE_COMPLETE_S",
+    [QUEST_DONE] = "ERR_QUEST_COMPLETE_S", [QUEST_LOG_FULL] = "ERR_QUEST_LOG_FULL",
 }
 
 local function Equal(actual, expected, message)
@@ -118,6 +121,10 @@ local function NewEnvironment(mode, saved)
         ERR_LOOT_GONE = "Already looted (%d/%d)",
         ERR_LOOT_ROLL_PENDING = ROLL_PENDING_MESSAGE,
         ERR_FISH_NOT_HOOKED = "No fish are hooked.",
+        ERR_QUEST_ADD_KILL_SII = "%s slain: %d/%d",
+        ERR_QUEST_OBJECTIVE_COMPLETE_S = "%s (Complete)",
+        ERR_QUEST_COMPLETE_S = "%s completed.",
+        ERR_QUEST_LOG_FULL = "Your quest log is full.",
         GetGameMessageInfo = function(id) return ERROR_KEYS[id] end,
         SetCVar = function(name, value)
             if name == "autoLootDefault" then state.autoLoot = value == "1" end
@@ -231,15 +238,15 @@ local function NewEnvironment(mode, saved)
 end
 
 local tests = {
-    { "built-in messages are in the list before display and default to hidden", function()
+    { "other built-in messages are in the list before display and default to hidden", function()
         for _, mode in ipairs({ "retail", "forever" }) do
             local state, Fire, Wild = NewEnvironment(mode)
             local known = Wild.GetErrorMessages()
-            Equal(#known, 4, mode .. ": list each built-in text, but not the generic system ID")
-            for _, row in ipairs(known) do Equal(row.hidden, true, row.key) end
+            Equal(#known, 8, mode .. ": list each built-in text, but not the generic system ID")
             local loot = Wild.GetErrorMessages("101")[1]
             Equal(loot.key, "ERR_LOOT_GONE")
             Equal(loot.text, "Already looted (%d/%d)", "Show the localized template")
+            Equal(loot.hidden, true)
 
             Fire("UI_ERROR_MESSAGE", LOOT_GONE, "Already looted (1/1)")
             Fire("UI_ERROR_MESSAGE", INVENTORY_FULL, "Inventory is full.")
@@ -255,6 +262,33 @@ local tests = {
             Equal(#state.VisibleErrorText(), 1, "Show only the unchecked message")
             Equal(state.VisibleErrorText()[1], "Already looted (2/2)")
         end
+    end },
+    { "quest progress and completion appear even when regular errors are hidden", function()
+        for _, mode in ipairs({ "retail", "forever" }) do
+            local state, Fire, Wild = NewEnvironment(mode, { errorText = { shown = {} } })
+            Fire("UI_INFO_MESSAGE", QUEST_PROGRESS, "Wolves slain: 1/3")
+            Fire("UI_INFO_MESSAGE", QUEST_OBJECTIVE_DONE, "Wolves slain (Complete)")
+            Fire("UI_INFO_MESSAGE", QUEST_DONE, "The Hunt completed.")
+            Fire("UI_ERROR_MESSAGE", QUEST_LOG_FULL, "Your quest log is full.")
+
+            local visible = state.VisibleErrorText()
+            Equal(visible[1], "Wolves slain: 1/3", mode .. ": show progress")
+            Equal(visible[2], "Wolves slain (Complete)", mode .. ": show objective completion")
+            Equal(visible[3], "The Hunt completed.", mode .. ": show quest completion")
+            Equal(#visible, 3, mode .. ": do not show the quest log error")
+            Equal(#Wild.GetRecentErrorMessages(), 0, "Do not record built-in quest notices as discoveries")
+        end
+    end },
+    { "explicitly hidden quest notices stay hidden after reload", function()
+        local _, _, Wild = NewEnvironment("retail")
+        Equal(Wild.SetErrorMessageHidden(QUEST_DONE, true), true)
+
+        local state, Fire, Reloaded = NewEnvironment("retail", Wild.db)
+        Fire("UI_INFO_MESSAGE", QUEST_DONE, "The Hunt completed.")
+        Equal(#state.VisibleErrorText(), 0)
+        Equal(Reloaded.SetErrorMessageHidden(QUEST_DONE, false), true)
+        Fire("UI_INFO_MESSAGE", QUEST_DONE, "The Hunt completed.")
+        Equal(state.VisibleErrorText()[1], "The Hunt completed.")
     end },
     { "a hidden message still tells Quick Loot to restore the window", function()
         local state, Fire = NewEnvironment("retail")
