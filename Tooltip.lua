@@ -550,6 +550,10 @@ local function OnTooltipSetItem(tooltip, data)
     local cfg = Wild.db and Wild.db.tooltip
     if not cfg then return end
     local owner = tooltip:GetOwner()
+    if owner and owner.wildLedgerItem then
+        DestroyWildTip()
+        return
+    end
     local showInventory = owner and owner.wildItemSearchResult
     if not cfg.enabled and not showInventory then return end
 

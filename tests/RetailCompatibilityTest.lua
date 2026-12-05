@@ -20,7 +20,7 @@ local function NewEnvironment(mode, saved, build)
         classID = 4, subclassID = 2, equipLoc = "INVTYPE_HEAD",
         frames = {}, bankTypes = { [0] = true, [2] = true }, capacities = {},
         character = "Test", realm = "Realm", now = 123, guildTab = 1, inbox = {}, sent = {},
-        tooltipText = {}, chat = {},
+        tooltipText = {}, chat = {}, purchasedTabs = { 6 }, level = 90, hardcore = false,
     }
     local Wild = {
         GetPlayerBags = function() return { 0, 5 } end,
@@ -28,7 +28,7 @@ local function NewEnvironment(mode, saved, build)
         Log = function(_, message) state.logs[#state.logs + 1] = message end,
     }
     local env = setmetatable({
-        WOW_PROJECT_ID = mode == "forever" and 18 or 1,
+        WOW_PROJECT_ID = mode == "forever" and 18 or mode == "unsupported" and -1 or 1,
         WOW_PROJECT_MAINLINE = 1, WOW_PROJECT_CAMELOT = 18,
         WildDB = saved,
         GetBuildInfo = function()
@@ -53,7 +53,14 @@ local function NewEnvironment(mode, saved, build)
         SlashCmdList = {}, tremove = table.remove,
         print = function(message) state.chat[#state.chat + 1] = message end,
         strtrim = function(value) return value:match("^%s*(.-)%s*$") end,
-        C_Bank = { CanViewBank = function(bankType) return state.bankTypes[bankType] end },
+        C_Bank = {
+            CanViewBank = function(bankType) return state.bankTypes[bankType] end,
+            FetchPurchasedBankTabIDs = function(bankType)
+                Equal(bankType, 0)
+                return state.purchasedTabs
+            end,
+        },
+        C_GameRules = { IsHardcoreActive = function() return state.hardcore end },
         C_Item = {
             GetItemInfo = function(source)
                 assert(source == 100 or source == link, "Unexpected item query")
@@ -89,7 +96,9 @@ local function NewEnvironment(mode, saved, build)
             GetItemUpgradeInfo = function(source) Equal(source, link); return { maxItemLevel = 150 } end,
         },
         C_Container = {
-            GetContainerNumSlots = function(bag) return state.capacities[bag] or #(state.bags[bag] or {}) end,
+            GetContainerNumSlots = function(bag)
+                return state.capacities[bag] or (bag == 0 and 16) or #(state.bags[bag] or {})
+            end,
             GetContainerItemInfo = function(bag, slot) return (state.bags[bag] or {})[slot] end,
         },
         C_Timer = { After = function(_, callback) callback() end },
@@ -116,10 +125,13 @@ local function NewEnvironment(mode, saved, build)
         GetUnitName = function() return state.character end,
         GetRealmName = function() return state.realm end,
         GetGuildInfo = function() return "Test Guild" end,
-        GetProfessions = function() end,
-        GetAverageItemLevel = function() return 144, 144 end,
+        GetProfessions = function() return state.profession end,
+        GetProfessionInfo = function() return "Herbalism", nil, nil, nil, nil, nil, 182 end,
+        GetAverageItemLevel = function() if not state.noItemLevel then return 144, 144 end end,
         UnitClass = function() return "Druid", "DRUID" end,
-        UnitLevel = function() return 90 end,
+        UnitRace = function() return "Night Elf", "NightElf" end,
+        UnitFactionGroup = function() return "Alliance" end,
+        UnitLevel = function() return state.level end,
         GetInventoryItemID = function(_, slot) if state.equipment[slot] then return 100 end end,
         GetInventoryItemLink = function(_, slot) return state.equipment[slot] end,
         GetInventoryItemCount = function() return 1 end,
@@ -136,7 +148,10 @@ local function NewEnvironment(mode, saved, build)
             local item = (state.guild[tab] or {})[slot]
             return item and item.hyperlink
         end,
-        GetInboxNumItems = function() return #state.inbox, state.totalMail or #state.inbox end,
+        GetInboxNumItems = function()
+            if state.unknownInboxTotal then return #state.inbox end
+            return #state.inbox, state.totalMail or #state.inbox
+        end,
         GetInboxHeaderInfo = function(index)
             local mail = state.inbox[index]
             return nil, nil, "Sender", "Subject", 0, 0, mail.daysLeft, mail.attachmentCount
@@ -154,7 +169,11 @@ local function NewEnvironment(mode, saved, build)
             if item then return "Test armor", item.itemID, 134400, item.stackCount, 3 end
         end,
         GetSendMailItemLink = function(slot) return state.sent[slot] and state.sent[slot].hyperlink end,
-        SendMail = function() end,
+        HasSendMailItem = function(slot) return state.sent[slot] ~= nil end,
+        C_Mail = { IsCommandPending = function() return state.mailPending == true end },
+        SetSendMailMoney = function() end,
+        SetSendMailCOD = function() end,
+        SendMail = function() state.mailPending = not state.refuseSend end,
         time = function() return state.now end,
         GameTooltip = { HookScript = function() end, GetOwner = function() end, GetWidth = function() return 200 end },
         TooltipDataProcessor = {
@@ -181,6 +200,9 @@ local function NewEnvironment(mode, saved, build)
         return { itemID = 100, hyperlink = link, stackCount = count or 1, quality = 3 }
     end
     local function Fire(event, ...)
+        if (event == "MAIL_SEND_SUCCESS" or event == "MAIL_FAILED") and not state.keepMailPending then
+            state.mailPending = false
+        end
         for _, frame in ipairs({ unpack(state.frames) }) do
             if frame.events[event] and frame.OnEvent then frame:OnEvent(event, ...) end
         end
@@ -542,6 +564,254 @@ local tests = {
         state.inbox = {}
         Fire("MAIL_INBOX_UPDATE")
         Equal(Wild.GetItemTotal(100), 0)
+    end },
+    { "the Ledger reads each character's own observations after a normal saved-state round trip", function()
+        local wild, a, item, fire = NewEnvironment("retail", {
+            actors = { characters = {
+                ["Old-Realm"] = { level = 70, labels = { "Old" } },
+                ["A-Realm"] = { labels = { "Gatherer" } },
+            } },
+        })
+        a.character, a.profession = "A", 1
+        a.bags[0], a.equipment[1] = { item(4) }, a.link
+        fire("PLAYER_LOGIN")
+        fire("PLAYER_ENTERING_WORLD")
+        a.level, a.now = 91, 160
+        fire("PLAYER_LEVEL_UP", a.level)
+        a.capacities[0] = 0
+        fire("BAG_UPDATE_DELAYED")
+        Equal(wild.GetLedgerStorage("A-Realm", "bags").isFresh, false)
+
+        local other, b, _, fireB = NewEnvironment("retail", Copy(wild.db))
+        b.character, b.now, b.noItemLevel = "B", 200, true
+        fireB("PLAYER_LOGIN")
+        fireB("PLAYER_ENTERING_WORLD")
+        local characters = other.GetLedgerCharacters()
+        Equal(#characters, 2, "Do not promote old Actors records into observations")
+        Equal(characters[1].key, "B-Realm")
+        Equal(characters[1].isCurrent, true)
+        Equal(characters[2].key, "A-Realm")
+        Equal(characters[2].isCurrent, false)
+
+        local profile = other.GetLedgerProfile("A-Realm")
+        Equal(profile.name, "A")
+        Equal(profile.class, "DRUID")
+        Equal(profile.race, "NightElf")
+        Equal(profile.faction, "Alliance")
+        Equal(profile.level, 91)
+        Equal(profile.ilvl, 144)
+        Equal(profile.professions[182], "Herbalism")
+        Equal(profile.observedAt, 160)
+        Equal(profile.isFresh, false)
+        Equal(profile.labels, nil)
+        Equal(other.GetLedgerProfile("B-Realm").ilvl, nil, "Unknown is not item level zero")
+        Equal(other.GetLedgerProfile("B-Realm").isFresh, true)
+        Equal(other.GetLedgerProfile("Old-Realm"), nil)
+
+        local bags = other.GetLedgerStorage("A-Realm", "bags")
+        Equal(bags.items[1].link, a.link)
+        Equal(bags.items[1].count, 4)
+        Equal(bags.observedAt, 123)
+        Equal(bags.isFresh, false)
+        Equal(other.GetLedgerStorage("A-Realm", "equipped").items[1].link, a.link)
+        bags.items[1].count = 900
+        profile.professions[182] = "Edited copy"
+        Equal(other.GetItemEntries(100, "bags", "A-Realm")[1].count, 4)
+        Equal(other.GetLedgerProfile("A-Realm").professions[182], "Herbalism")
+        Equal(other.db.actors.characters["A-Realm"].labels[2], "Gatherer")
+        Equal(other.GetLedgerStorage("A-Realm", "mail"), nil)
+    end },
+    { "the Ledger keeps the last readable bank and distinguishes it from a loaded empty bank", function()
+        local wild, state, item, fire = NewEnvironment()
+        state.purchasedTabs = { 6, 7 }
+        state.capacities[6], state.capacities[7] = 20, 0
+        fire("BANKFRAME_OPENED")
+        Equal(wild.GetLedgerStorage("Test-Realm", "bank"), nil)
+
+        state.now, state.capacities[7] = 200, 20
+        state.bags[6] = { item(2) }
+        fire("PLAYERBANKSLOTS_CHANGED")
+        Equal(wild.GetLedgerStorage("Test-Realm", "bank").isFresh, true)
+        state.now, state.capacities[7], state.bags[6] = 250, 0, {}
+        fire("BAG_UPDATE_DELAYED")
+        local last = wild.GetLedgerStorage("Test-Realm", "bank")
+        Equal(last.items[1].count, 2)
+        Equal(last.observedAt, 200)
+        Equal(last.isFresh, false)
+
+        state.now, state.capacities[7] = 300, 20
+        fire("BAG_UPDATE_DELAYED")
+        fire("BANKFRAME_CLOSED")
+        local empty = wild.GetLedgerStorage("Test-Realm", "bank")
+        Equal(#empty.items, 0)
+        Equal(empty.observedAt, 300)
+        Equal(empty.isComplete, true)
+        Equal(empty.isFresh, false)
+    end },
+    { "Forever uses full names and does not promote another ruleset or unscoped Actors records", function()
+        local standard, a, item, fire = NewEnvironment("forever")
+        a.character = "A Family"
+        a.bags[0] = { item(3) }
+        fire("PLAYER_LOGIN")
+        fire("PLAYER_ENTERING_WORLD")
+        local hardcore, b, _, fireB = NewEnvironment("forever", Copy(standard.db))
+        b.hardcore, b.character = true, "B Family"
+        fireB("PLAYER_LOGIN")
+        Equal(hardcore.GetLedgerCharacters()[1].key, "B Family-Realm")
+        Equal(#hardcore.GetLedgerCharacters(), 1)
+        Equal(hardcore.GetLedgerStorage("A Family-Realm", "bags"), nil)
+        Equal(hardcore.GetLedgerProfile("A Family-Realm"), nil)
+        Equal(hardcore.db.actors.characters["A Family-Realm"].name, "A Family")
+        b.hardcore = nil
+        Equal(#hardcore.GetLedgerCharacters(), 0)
+
+        local retail = NewEnvironment("retail", Copy(standard.db))
+        Equal(retail.GetLedgerProfile("A Family-Realm"), nil)
+        local unsupported = NewEnvironment("unsupported", Copy(standard.db))
+        Equal(#unsupported.GetLedgerCharacters(), 0)
+        Equal(#unsupported.GetOutgoingMail(), 0)
+    end },
+    { "A to B is Sent before the inbox opens and survives delivery and collection", function()
+        local wild, a, item, fire, env = NewEnvironment("retail")
+        a.character, a.bags[0] = "A", { item(4) }
+        fire("PLAYER_LOGIN")
+        fire("PLAYER_ENTERING_WORLD")
+        fire("MAIL_SHOW")
+        a.sent = { item(4) }
+        env.SetSendMailCOD(0)
+        env.SetSendMailMoney(0)
+        env.SendMail("B-Realm", "Private subject", "Private contents")
+        Equal(#wild.GetOutgoingMail(), 0)
+        a.bags[0], a.now = {}, 180
+        fire("MAIL_CLOSED")
+        fire("MAIL_SEND_SUCCESS")
+        fire("MAIL_SEND_SUCCESS")
+        Equal(#wild.GetOutgoingMail(), 1)
+        Equal(wild.GetOutgoingMail()[1].recipientCharacter, nil)
+
+        local other, b, itemB, fireB = NewEnvironment("retail", Copy(wild.db))
+        b.character, b.now = "B", 201
+        fireB("PLAYER_LOGIN")
+        fireB("PLAYER_ENTERING_WORLD")
+        local rows = other.GetOutgoingMail("recipient", "B-Realm")
+        Equal(#rows, 1)
+        Equal(rows[1].sender, "A-Realm")
+        Equal(rows[1].recipient, "B-Realm")
+        Equal(rows[1].recipientCharacter, "B-Realm")
+        Equal(rows[1].sentAt, 180)
+        Equal(rows[1].items[1].itemID, 100)
+        Equal(rows[1].items[1].count, 4)
+        Equal(rows[1].copper, 0)
+        Equal(rows[1].subject, nil)
+        Equal(rows[1].body, nil)
+        Equal(#other.GetOutgoingMail("sender", "A-Realm"), 1)
+        Equal(#other.GetOutgoingMail("sender", "B-Realm"), 0)
+        Equal(other.GetLedgerStorage("B-Realm", "mail"), nil)
+        local total, _, sent = other.GetItemTotal(100)
+        Equal(total, 0)
+        Equal(sent[1].count, 4)
+
+        fireB("MAIL_SHOW")
+        b.unknownInboxTotal = true
+        fireB("MAIL_INBOX_UPDATE")
+        Equal(other.GetLedgerStorage("B-Realm", "mail"), nil, "An unreported inbox total is not an empty inbox")
+        b.unknownInboxTotal = false
+        b.inbox = { { items = { itemB(4) }, attachmentCount = 1, daysLeft = 1 } }
+        fireB("MAIL_INBOX_UPDATE")
+        Equal(other.GetLedgerStorage("B-Realm", "mail").items[1].count, 4)
+        total, _, sent = other.GetItemTotal(100)
+        Equal(total, 4)
+        Equal(#sent, 0)
+        b.inbox, b.bags[0] = {}, { itemB(4) }
+        fireB("MAIL_INBOX_UPDATE")
+        fireB("BAG_UPDATE_DELAYED")
+        Equal(other.GetItemTotal(100), 4)
+        Equal(other.GetOutgoingMail("recipient", "B-Realm")[1].items[1].count, 4)
+    end },
+    { "owned mail labels require an unambiguous character and realm", function()
+        local wild, state, item, fire, env = NewEnvironment("retail")
+        for _, realm in ipairs({ "Realm", "Other Realm", "OtherRealm" }) do
+            state.character, state.realm = "Alt", realm
+            wild.CollectCurrentCharacter()
+        end
+        state.character, state.realm = "Test", "Realm"
+        fire("MAIL_SHOW")
+        state.sent = { item(1) }
+        for _, address in ipairs({ "Alt-Realm", "Alt-OtherRealm", "Alt" }) do
+            env.SendMail(address, "Subject", "")
+            fire("MAIL_SEND_SUCCESS")
+        end
+        local rows = wild.GetOutgoingMail()
+        Equal(#rows, 3)
+        Equal(rows[1].recipient, "Alt")
+        Equal(rows[1].recipientCharacter, nil, "A bare name cannot distinguish multiple recorded characters")
+        Equal(rows[2].recipientCharacter, nil, "Do not label colliding normalized realms")
+        Equal(rows[3].recipientCharacter, "Alt-Realm")
+        Equal(#wild.GetOutgoingMail("recipient", "Alt-Realm"), 1)
+    end },
+    { "mail history requires one observable send and does not guess withheld metadata", function()
+        local wild, state, item, fire, env = NewEnvironment("forever")
+        state.character = "A Family"
+        fire("PLAYER_LOGIN")
+        local function Send(recipient, copper, cod)
+            env.SetSendMailCOD(0)
+            env.SetSendMailMoney(0)
+            if copper then env.SetSendMailMoney(copper) end
+            if cod then env.SetSendMailCOD(cod) end
+            env.SendMail(recipient, "Subject never stored", "Text never stored")
+        end
+        fire("MAIL_SHOW")
+        fire("MAIL_SEND_SUCCESS")
+        Send("Failed Family", 400)
+        fire("MAIL_FAILED")
+        fire("MAIL_SEND_SUCCESS")
+        state.refuseSend = true
+        Send("Refused Family", 500)
+        fire("MAIL_SEND_SUCCESS")
+        state.refuseSend = false
+        Equal(#wild.GetOutgoingMail(), 0)
+
+        Send("Text Family")
+        fire("MAIL_SEND_SUCCESS")
+        state.keepMailPending = true
+        Send("Gold Family", 5000)
+        fire("MAIL_SEND_SUCCESS")
+        Equal(#wild.GetOutgoingMail(), 1, "A prior acknowledgement cannot settle the next pending command")
+        state.keepMailPending = false
+        fire("MAIL_SEND_SUCCESS")
+        fire("MAIL_SEND_SUCCESS")
+        state.sent = { item(3) }
+        Send("COD Family-OtherRealm", nil, 700)
+        fire("MAIL_SEND_SUCCESS")
+
+        state.sent = { { stackCount = 4 } }
+        Send("Unclear Family")
+        fire("MAIL_SEND_SUCCESS")
+        state.sent = {}
+        env.SendMail("Unknown Family", "Unstaged message", "")
+        fire("MAIL_SEND_SUCCESS")
+        Send("Unconfirmed Family")
+
+        local rows = wild.GetOutgoingMail()
+        Equal(#rows, 3)
+        Equal(rows[1].sender, "A Family-Realm")
+        Equal(rows[1].recipient, "COD Family-OtherRealm")
+        Equal(rows[1].recipientCharacter, nil)
+        Equal(rows[1].copper, 0, "COD is not gold sent")
+        Equal(rows[1].items[1].count, 3)
+        Equal(rows[2].recipient, "Gold Family")
+        Equal(rows[2].copper, 5000)
+        Equal(#rows[2].items, 0)
+        Equal(rows[3].recipient, "Text Family")
+        Equal(rows[3].copper, 0)
+        Equal(#rows[3].items, 0)
+        Equal(#state.chat, 0, "Do not send observed mail data to chat")
+        Equal(#state.logs, 0, "Do not add observed mail data to diagnostics")
+
+        local other, b = NewEnvironment("forever", Copy(wild.db))
+        b.hardcore = true
+        Equal(#other.GetOutgoingMail(), 0, "Hardcore cannot see normal mail history")
+        Equal(#wild.GetOutgoingMail(), 3, "The unconfirmed attempt stays out of retained history")
     end },
 }
 

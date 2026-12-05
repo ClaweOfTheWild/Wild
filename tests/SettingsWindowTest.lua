@@ -42,13 +42,31 @@ local function NewEnvironment(saved, noFilterEnum, mode)
         C_AddOns = { GetAddOnMetadata = function() return "1.0.0" end },
         C_Item = {
             GetItemInfo = function(id) return "Item " .. tostring(id) end,
+            GetItemNameByID = function(id) return "Item " .. id end,
             GetItemClassInfo = function(id) return "Class " .. id end,
             GetItemSubClassInfo = function() end,
             IsItemDataCachedByID = function() return true end,
             RequestLoadItemDataByID = function() end,
         },
         C_Timer = { After = function() end },
-        Enum = { AuctionHouseFilter = {
+        BACKPACK_CONTAINER = 0, NUM_BAG_SLOTS = 0,
+        C_Container = {
+            GetContainerNumSlots = function() return 16 end,
+            GetContainerItemInfo = function() end,
+        },
+        C_Mail = { IsCommandPending = function() return state.mailPending == true end },
+        HasSendMailItem = function(slot) return slot == 1 and state.sendItem ~= nil end,
+        GetSendMailItem = function(slot)
+            if slot == 1 and state.sendItem then return "Test armor", 100, 134400, 4, 3 end
+        end,
+        GetSendMailItemLink = function() end,
+        SetSendMailMoney = function() end,
+        SetSendMailCOD = function() end,
+        SendMail = function()
+            state.mailPending = true
+            state.sends = (state.sends or 0) + 1
+        end,
+        Enum = { BagIndex = {}, AuctionHouseFilter = {
             UncollectedOnly = 0, UsableOnly = 1, CurrentExpansionOnly = 2, UpgradesOnly = 3,
             PoorQuality = 4, CommonQuality = 5, UncommonQuality = 6, RareQuality = 7,
             EpicQuality = 8, LegendaryQuality = 9, ArtifactQuality = 10,
@@ -57,6 +75,8 @@ local function NewEnvironment(saved, noFilterEnum, mode)
         ACCEPT = "Accept", CANCEL = "Cancel", DEFAULTS = "Defaults",
         GetBindingText = function(key) return key end,
         GetTime = function() return 1 end,
+        time = function() return 100 end,
+        date = function() return "2026-12-05 10:00" end,
         UnitName = function() return "Test" end,
         GetUnitName = function() return "Test Family" end,
         GetRealmName = function() return "Realm" end,
@@ -280,6 +300,7 @@ local function NewEnvironment(saved, noFilterEnum, mode)
     local Wild = {}
     local function Load(path) setfenv(assert(loadfile(path)), env)("Wild", Wild) end
     local function Fire(event, ...)
+        if event == "MAIL_SEND_SUCCESS" then state.mailPending = false end
         local frames = { unpack(state.frames) }
         for _, frame in ipairs(frames) do
             if frame.events[event] and frame.scripts.OnEvent then frame.scripts.OnEvent(frame, event, ...) end
@@ -287,6 +308,7 @@ local function NewEnvironment(saved, noFilterEnum, mode)
     end
     Load("Core.lua")
     Fire("ADDON_LOADED", "Wild")
+    Load("CharacterData.lua")
     Wild.UpdateSpeedIndicator = function() state.speedUpdates = state.speedUpdates + 1 end
     Wild.UpdateScreenCenterCircle = function() state.circleUpdates = state.circleUpdates + 1 end
     Wild.UpdateCastHistory = function() state.castUpdates = state.castUpdates + 1 end
@@ -474,7 +496,6 @@ local function NewColdItemSearch(mode, count, recordedNames)
         return timer
     end
     local GetList = InstallItemSearchList(env, 1)
-    Load("CharacterData.lua")
     Load("ItemSearch.lua")
     local bank = {}
     for index = 1, count do
@@ -713,7 +734,6 @@ local tests = {
                 postItem(self, { id = itemID })
             end
 
-            Load("CharacterData.lua")
             Load("Tooltip.lua")
             Fire("ADDON_LOADED", "Wild")
             local link = "|cff0070dd|Hitem:100::::::::90:::::1:1001|h[Test armor]|h|r"
@@ -1899,6 +1919,64 @@ local tests = {
                 end
             end
         end
+    end },
+    { "Character browses an alt and its confirmed mail without changing settings or the active actor", function()
+        local wild, state, env, fire, load = NewEnvironment({ vendorAutoRepair = true })
+        local character = "Alt"
+        env.UnitName = function() return character end
+        env.UnitClass = function() return "Mage", "MAGE" end
+        env.UnitLevel = function() return character == "Alt" and 40 or 90 end
+        env.UnitRace = function() return "Human", "Human" end
+        env.UnitFactionGroup = function() return "Alliance" end
+        env.GetAverageItemLevel = function() return 27 end
+        env.GetProfessions = function() end
+        load("Conditions.lua")
+        wild.GetGroupedCurrencies = function() return {} end
+        wild.CollectCurrentCharacter()
+        character = "Test"
+        wild.CollectCurrentCharacter()
+        fire("MAIL_SHOW")
+        state.sendItem = true
+        env.SetSendMailCOD(0)
+        env.SetSendMailMoney(0)
+        env.SendMail("Alt-Realm", "Not saved", "Not saved")
+        fire("MAIL_SEND_SUCCESS")
+        fire("MAIL_CLOSED")
+
+        local window = Open(state, "Character")
+        assert(VisibleText(state, "Character Ledger"))
+        assert(Checkbox(state, "Auto-Repair"):GetChecked())
+        assert(env.WildRepCollapseModeDDWindow:IsVisible())
+        assert(env.WildCurrCollapseModeDDWindow:IsVisible())
+        local function Pick(value)
+            local entry
+            FindChild(state, window, function(frame)
+                if frame:IsVisible() and frame.menuGenerator then
+                    entry = FindMenuEntry(frame:GenerateMenu(), value)
+                    return entry ~= nil
+                end
+            end)
+            assert(entry, "Missing Ledger menu choice " .. value):Pick()
+        end
+        local saved = Copy(wild.db)
+        Pick("Alt-Realm")
+        assert(VisibleText(state, "Level: 40"))
+        Equal(wild.GetCharKey(), "Test-Realm")
+        Equal(wild.IntentMatchesActor({ actors = { { value = "Alt-Realm" } } }), false)
+        Equal(wild.IntentMatchesActor({ actors = { { value = "Test-Realm" } } }), true)
+        Same(wild.db, saved)
+
+        env.SlashCmdList.WILD("ledger bank Alt-Realm")
+        assert(VisibleText(state, "Personal bank: not observed"))
+        env.SlashCmdList.WILD("ledger outgoing recipient Alt-Realm")
+        assert(VisibleText(state, "Sent: Test-Realm to Alt-Realm (owned)"))
+        Pick("all")
+        assert(VisibleText(state, "Sent: Test-Realm to Alt-Realm (owned)"))
+        Equal(state.sends, 1)
+        Same(wild.db, saved)
+        Button(state, "Defaults"):Click()
+        Equal(wild.GetSetting("vendorAutoRepair"), false)
+        Equal(wild.GetLedgerProfile("Alt-Realm").level, 40)
     end },
     { "condition menus preserve false zero and packed subtype values without saving the draft", function()
         local Wild, state, env, _, Load = NewEnvironment()

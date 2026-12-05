@@ -19,6 +19,17 @@ function Wild.GetCharKey()
     return Wild.GetPlayerName() .. "-" .. GetRealmName()
 end
 
+function Wild.GetLedgerScope()
+    local client = Wild.GetClientMode()
+    if client == "retail" then return client end
+    if client == "forever" and C_GameRules and C_GameRules.IsHardcoreActive then
+        local hardcore = C_GameRules.IsHardcoreActive()
+        if not (issecretvalue and issecretvalue(hardcore)) and type(hardcore) == "boolean" then
+            return hardcore and "hardcore" or "standard"
+        end
+    end
+end
+
 function Wild.GetPlayerBags()
     local bags = { BACKPACK_CONTAINER }
     for bag = 1, NUM_BAG_SLOTS do bags[#bags + 1] = bag end
@@ -273,6 +284,7 @@ local clientDataDefaults = {
         guilds = {},
         warband = {},
         sentMail = {},
+        outgoingMail = {},
     },
     containerItems = {},
 }
@@ -492,21 +504,24 @@ function Wild.CollectCurrentCharacter()
 
     local name = Wild.GetPlayerName()
     local realm = GetRealmName()
-    local fullName = name .. "-" .. realm
+    local fullName = Wild.GetCharKey()
     local _, classFile = UnitClass("player")
     local _, race = UnitRace("player")
     local faction = UnitFactionGroup("player")
     local level = UnitLevel("player")
-    local avgIlvl = select(1, GetAverageItemLevel()) or 0
+    local avgIlvl = GetAverageItemLevel()
 
     -- Gather professions
     local profs = {}
     local prof1, prof2 = GetProfessions()
+    local professionsReady = prof1 ~= nil or prof2 == nil
     for _, idx in ipairs({ prof1, prof2 }) do
         if idx then
             local profName, _, _, _, _, _, skillLine = GetProfessionInfo(idx)
             if skillLine then
                 profs[skillLine] = profName or true
+            else
+                professionsReady = false
             end
         end
     end
@@ -521,7 +536,7 @@ function Wild.CollectCurrentCharacter()
         race = race,
         faction = faction,
         level = level,
-        ilvl = math.floor(avgIlvl),
+        ilvl = math.floor(avgIlvl or 0),
         professions = profs,
         labels = existing.labels or {},
         lastSeen = time(),
@@ -535,6 +550,9 @@ function Wild.CollectCurrentCharacter()
     end
     if not hasEveryone then
         table.insert(charLabels, 1, "Everyone")
+    end
+    if Wild.RecordCharacterProfile then
+        Wild.RecordCharacterProfile(chars[fullName], avgIlvl ~= nil, professionsReady)
     end
 end
 

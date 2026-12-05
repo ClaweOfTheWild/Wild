@@ -164,7 +164,7 @@ RegisterCommand("client", { { "", "Show the detected WoW client mode." } }, func
     Print("Client mode: " .. Wild.GetClientMode())
 end)
 
-RegisterCommand("reset", { { "", "Reset Wild settings and clear this client's collected item data and container list." } }, function()
+RegisterCommand("reset", { { "", "Reset Wild settings and clear this client's collected data and container list." } }, function()
     Wild.ResetSettings()
 end)
 
@@ -173,6 +173,26 @@ RegisterCommand("native", {
 }, function(args)
     local page = #args > 0 and table.concat(args, " ") or nil
     Wild.OpenSettings(page)
+end)
+
+RegisterCommand("ledger", {
+    { "", "Open the Character Ledger for the signed-in character." },
+    { "profile|bags|equipped|bank|inbox [<character-realm>]", "Browse one recorded view. Use the full character name and realm, or omit them for the signed-in character." },
+    { "outgoing [all]", "Browse retained confirmed sends across recorded characters in the current scope." },
+    { "outgoing sender|recipient [<character-realm>]", "Filter confirmed sends by a recorded sender or known recipient. Omit the name and realm for the signed-in character." },
+}, function(args, message)
+    local view = args[1] and args[1]:lower() or "profile"
+    local key = message:match("^%S+%s+%S+%s+(.+)$")
+    local role
+    if view == "outgoing" then
+        role = args[2] and args[2]:lower() or "all"
+        key = message:match("^%S+%s+%S+%s+%S+%s+(.+)$")
+        if role == "all" and key then
+            PrintWarn("The all-sends filter does not take a character name.")
+            return
+        end
+    end
+    Wild.OpenCharacterLedger(view, key, role)
 end)
 
 RegisterCommand("containers", {

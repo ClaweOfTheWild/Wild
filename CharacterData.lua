@@ -47,13 +47,13 @@ local GetCharKey = Wild.GetCharKey
 local REAGENT_BAG = Enum.BagIndex.ReagentBag
 local KEYRING = Enum.BagIndex.Keyring
 local REAGENT_BANK_BAG = Enum.BagIndex.Reagentbank
-local CHARACTER_BANK_BAGS = Wild.GetCharacterBankBags()
 local ACCOUNT_BANK_TABS = Wild.GetAccountBankBags()
 local GUILD_BANK_SLOTS_PER_TAB = 98
 local SECONDS_PER_DAY = 86400
 local SENT_MAIL_RETENTION = 30 * SECONDS_PER_DAY
 local Lower = strlower or string.lower
-local isGuildBankOpen = false
+local isBankOpen, isGuildBankOpen, isMailboxOpen
+local currentReads = {}
 
 local function GetGuildKey()
     local guildName = GetGuildInfo("player")
@@ -78,9 +78,62 @@ local function EnsureCharacterStore(ds, charKey)
     return ds.characters[charKey]
 end
 
+local function SetCurrentRead(location, record)
+    if currentReads[location] == record then return end
+    currentReads[location] = record
+    if Wild.RefreshCharacterLedger then Wild.RefreshCharacterLedger(location) end
+end
+
+local function SaveStorage(ds, location, items, observedAt, isComplete)
+    local store = EnsureCharacterStore(ds, GetCharKey())
+    store[location], store[location .. "Updated"] = items, observedAt
+    store[location .. "Complete"] = isComplete
+    store[location .. "Scope"] = Wild.GetLedgerScope()
+    SetCurrentRead(location, items)
+end
+
+local function CopyRecord(record)
+    local copy = {}
+    for key, value in pairs(record) do
+        copy[key] = type(value) == "table" and CopyRecord(value) or value
+    end
+    return copy
+end
+
+-- Called only by the live character collector, never by the Actors editor.
+function Wild.RecordCharacterProfile(character, hasItemLevel, professionsReady)
+    local ds, scope = GetDatastore(), Wild.GetLedgerScope()
+    if not ds or not scope or not character.level or character.level < 1 then
+        SetCurrentRead("profile", nil)
+        return
+    end
+    local profile = {
+        scope = scope, observedAt = character.lastSeen,
+        name = character.name, realm = character.realm, class = character.class, race = character.race,
+        faction = character.faction, level = character.level, ilvl = hasItemLevel and character.ilvl or nil,
+        professions = professionsReady and CopyRecord(character.professions) or nil,
+    }
+    local store = EnsureCharacterStore(ds, GetCharKey())
+    local previous = store.profile
+    if previous and previous.scope == scope then
+        for _, field in ipairs({ "class", "race", "faction", "ilvl", "professions" }) do
+            if previous[field] ~= nil and profile[field] == nil then
+                SetCurrentRead("profile", nil)
+                return
+            end
+        end
+    end
+    store.profile = profile
+    SetCurrentRead("profile", profile)
+end
+
 local function GetRecordedItemName(item)
     if item.name and item.name ~= "" and item.name ~= "?" then return item.name end
     return item.link and item.link:match("|h%[(.-)%]|h")
+end
+
+function Wild.GetRecordedItemName(item)
+    return GetRecordedItemName(item) or C_Item.GetItemNameByID(item.itemID)
 end
 
 local function PopulateItemDetails(item)
@@ -118,10 +171,12 @@ local function AppendContainerItems(items, bagID)
     return numSlots
 end
 
-local function ReadBankContainers(bags, extraBag)
+local function ReadBankContainers(bags, extraBag, requireLoaded)
     local items, slots = {}, 0
     for _, bag in ipairs(bags) do
-        slots = slots + AppendContainerItems(items, bag)
+        local read = AppendContainerItems(items, bag)
+        if requireLoaded and read == 0 then return end
+        slots = slots + read
     end
     if extraBag then slots = slots + AppendContainerItems(items, extraBag) end
     -- An empty bank still has slots; zero slots can mean its data is not ready.
@@ -132,20 +187,21 @@ end
 function Wild.SnapshotBags()
     local ds = GetDatastore()
     if not ds then return end
-    local store = EnsureCharacterStore(ds, GetCharKey())
     local items = {}
     for _, bag in ipairs(Wild.GetPlayerStorageBags()) do
-        AppendContainerItems(items, bag)
+        local slots = AppendContainerItems(items, bag)
+        if bag == BACKPACK_CONTAINER and slots == 0 then
+            SetCurrentRead(LOCATION_BAGS, nil)
+            return
+        end
     end
-    store.bags = items
-    store.bagsUpdated = time()
+    SaveStorage(ds, LOCATION_BAGS, items, time(), true)
 end
 
 --- Replace the active character's equipment snapshot.
 function Wild.SnapshotEquipment()
     local ds = GetDatastore()
     if not ds then return end
-    local store = EnsureCharacterStore(ds, GetCharKey())
     local items = {}
     for slot = INVSLOT_FIRST_EQUIPPED or 1, INVSLOT_LAST_EQUIPPED or 19 do
         local itemID = GetInventoryItemID("player", slot)
@@ -156,18 +212,25 @@ function Wild.SnapshotEquipment()
             })
         end
     end
-    store.equipped = items
+    SaveStorage(ds, LOCATION_EQUIPPED, items, time(), true)
 end
 
 --- Replace the personal bank snapshot only when the client exposes its contents.
 function Wild.SnapshotBank()
     local ds = GetDatastore()
-    if not ds or not C_Bank.CanViewBank(Enum.BankType.Character) then return end
-    local items = ReadBankContainers(CHARACTER_BANK_BAGS, REAGENT_BANK_BAG)
-    if not items then return end
-    local store = EnsureCharacterStore(ds, GetCharKey())
-    store.bank = items
-    store.bankUpdated = time()
+    local bankType = Enum.BankType and Enum.BankType.Character
+    if not ds or not C_Bank or not C_Bank.CanViewBank or not C_Bank.FetchPurchasedBankTabIDs
+        or not bankType or not C_Bank.CanViewBank(bankType) then
+        SetCurrentRead(LOCATION_BANK, nil)
+        return
+    end
+    local tabs = C_Bank.FetchPurchasedBankTabIDs(bankType)
+    local items = tabs and #tabs > 0 and ReadBankContainers(tabs, REAGENT_BANK_BAG, true)
+    if not items then
+        SetCurrentRead(LOCATION_BANK, nil)
+        return
+    end
+    SaveStorage(ds, LOCATION_BANK, items, time(), true)
 end
 
 --- Replace the shared Warband bank snapshot only when its contents are available.
@@ -253,7 +316,7 @@ end
 
 local function ReadInbox()
     local loaded, total = GetInboxNumItems()
-    if not loaded or (loaded == 0 and total and total > 0) then return end
+    if not loaded or (loaded == 0 and total ~= 0) then return end
     local items, observedAt = {}, time()
     for mailIndex = 1, loaded do
         local _, _, _, _, _, _, daysLeft, attachmentCount = GetInboxHeaderInfo(mailIndex)
@@ -270,42 +333,95 @@ local function SnapshotInbox()
     local ds = GetDatastore()
     if not ds then return end
     local items, observedAt, isComplete = ReadInbox()
-    if not items then return end
     local charKey = GetCharKey()
-    local store = EnsureCharacterStore(ds, charKey)
-    store.mail, store.mailUpdated = items, observedAt
+    local store = ds.characters[charKey]
+    if not items or (not isComplete and store and store.mailComplete
+        and store.mailScope == Wild.GetLedgerScope()) then
+        SetCurrentRead(LOCATION_MAIL, nil)
+        return
+    end
     -- Unloaded messages may still contain items from a recorded send.
     if isComplete then
         ds.sentMail[NormalizeMailAddress(charKey)] = nil
     end
+    SaveStorage(ds, LOCATION_MAIL, items, observedAt, isComplete)
 end
 
-local function CaptureOutgoingMail(address)
+local function IsPublic(value)
+    return not issecretvalue or not issecretvalue(value)
+end
+
+local function IsCopperOrCount(value)
+    return IsPublic(value) and type(value) == "number" and value >= 0 and value % 1 == 0
+end
+
+local readMailPending = C_Mail and C_Mail.IsCommandPending
+local canCaptureSend = hooksecurefunc and SendMail and GetSendMailItem
+local canCaptureHistory = canCaptureSend and readMailPending and HasSendMailItem
+local canCaptureGold = canCaptureHistory and SetSendMailMoney and SetSendMailCOD
+
+local function ReadMailPending()
+    if not readMailPending then return end
+    local pending = readMailPending()
+    if IsPublic(pending) and type(pending) == "boolean" then return pending end
+end
+
+function Wild.CanObserveOutgoingMail()
+    return not not (canCaptureHistory and Wild.GetLedgerScope()), not not canCaptureGold
+end
+
+local function CaptureOutgoingMail(address, copper, started)
+    if not IsPublic(address) then return end
     local key, recipient = NormalizeMailAddress(address)
     if not key then return end
-    local items = {}
+    local items, complete = {}, not not canCaptureHistory
     for slot = 1, ATTACHMENTS_MAX_SEND or 12 do
-        local name, itemID, icon, count, quality = GetSendMailItem(slot)
-        if itemID and itemID > 0 and count and count > 0 then
-            items[#items + 1] = {
-                itemID = itemID, link = GetSendMailItemLink(slot), count = count,
-                name = name, quality = quality, icon = icon,
-            }
+        local occupied
+        if HasSendMailItem then occupied = HasSendMailItem(slot) end
+        if not IsPublic(occupied) then
+            complete = false
+        elseif occupied ~= false then
+            local name, itemID, icon, count, quality = GetSendMailItem(slot)
+            local observed = IsCopperOrCount(itemID) and itemID > 0 and IsCopperOrCount(count) and count > 0
+            if observed then
+                local link = GetSendMailItemLink and GetSendMailItemLink(slot)
+                items[#items + 1] = {
+                    itemID = itemID, count = count, name = IsPublic(name) and name or nil,
+                    link = IsPublic(link) and link or nil, quality = IsPublic(quality) and quality or nil,
+                    icon = IsPublic(icon) and icon or nil,
+                }
+            end
+            if occupied ~= true or not observed then complete = false end
         end
     end
-    if #items > 0 then return { key = key, recipient = recipient, items = items } end
+    return {
+        key = key, recipient = recipient, address = address:match("^%s*(.-)%s*$"),
+        sender = GetCharKey(), scope = Wild.GetLedgerScope(), items = items, copper = copper,
+        observedSend = started and complete and (#items > 0 or copper ~= nil),
+    }
 end
 
-local function RecordSentMail(batch)
-    local ds = GetDatastore()
-    if not ds then return end
+local function RecordSentMail(ds, batch, confirmedAt)
+    if #batch.items == 0 then return end
     local sent = ds.sentMail[batch.key] or { recipient = batch.recipient, items = {} }
-    local expiresAt = time() + SENT_MAIL_RETENTION
     for _, item in ipairs(batch.items) do
-        item.expiresAt = expiresAt
+        item.expiresAt = confirmedAt + SENT_MAIL_RETENTION
         sent.items[#sent.items + 1] = item
     end
     ds.sentMail[batch.key] = sent
+end
+
+local function RecordOutgoingMail(ds, batch, confirmedAt)
+    local items = {}
+    for _, item in ipairs(batch.items) do
+        items[#items + 1] = { itemID = item.itemID, count = item.count }
+    end
+    local history = ds.outgoingMail
+    history[#history + 1] = {
+        scope = batch.scope, sender = batch.sender, recipient = batch.address, recipientKey = batch.key,
+        sentAt = confirmedAt, items = items, copper = batch.copper,
+    }
+    if Wild.RefreshCharacterLedger then Wild.RefreshCharacterLedger("outgoing") end
 end
 
 local function PruneSentMail()
@@ -329,6 +445,111 @@ local function GetItemLocation(item, location)
         return LOCATION_REAGENT_BANK
     end
     return location
+end
+
+local LEDGER_STORAGE = {
+    [LOCATION_BAGS] = true, [LOCATION_EQUIPPED] = true, [LOCATION_BANK] = true, [LOCATION_MAIL] = true,
+}
+
+local function GetLedgerItems(store, scope, location)
+    if scope ~= "retail" and store[location .. "Scope"] ~= scope then return end
+    local updated = store[location .. "Updated"]
+    if updated and updated > 0 then return store[location], updated end
+end
+
+local function HasLedgerData(store, scope)
+    if store.profile and store.profile.scope == scope then return true end
+    for location in pairs(LEDGER_STORAGE) do
+        if GetLedgerItems(store, scope, location) then return true end
+    end
+    return false
+end
+
+--- Return the current character and characters with observations in the active scope.
+function Wild.GetLedgerCharacters()
+    local ds, scope = GetDatastore(), Wild.GetLedgerScope()
+    if not ds or not scope then return {} end
+    local current, characters = GetCharKey(), {}
+    for key, store in pairs(ds.characters) do
+        if key ~= current and HasLedgerData(store, scope) then
+            characters[#characters + 1] = { key = key, isCurrent = false }
+        end
+    end
+    table.sort(characters, function(a, b) return a.key < b.key end)
+    table.insert(characters, 1, { key = current, isCurrent = true })
+    return characters
+end
+
+local function GetLedgerStore(charKey)
+    local ds, scope = GetDatastore(), Wild.GetLedgerScope()
+    if ds and scope then return ds.characters[charKey or GetCharKey()], scope end
+end
+
+--- Return a copy of the character's observed profile, or nil if unknown.
+function Wild.GetLedgerProfile(charKey)
+    local store, scope = GetLedgerStore(charKey)
+    local profile = store and store.profile
+    if not profile or profile.scope ~= scope then return end
+    local copy = CopyRecord(profile)
+    copy.isFresh = (not charKey or charKey == GetCharKey()) and currentReads.profile == profile
+    return copy
+end
+
+--- Return a single observed location, separate from estimates and other locations.
+function Wild.GetLedgerStorage(charKey, location)
+    assert(LEDGER_STORAGE[location], "Unknown character storage location.")
+    local store, scope = GetLedgerStore(charKey)
+    if not store then return end
+    local items, observedAt = GetLedgerItems(store, scope, location)
+    if not items then return end
+    local result = {
+        items = {}, observedAt = observedAt, isComplete = store[location .. "Complete"],
+        isFresh = (not charKey or charKey == GetCharKey()) and currentReads[location] == items
+            and (location ~= LOCATION_BANK or isBankOpen == true) and (location ~= LOCATION_MAIL or isMailboxOpen == true),
+    }
+    local now = time()
+    for _, item in ipairs(items) do
+        if IsUnexpired(item, now) then
+            local copy = CopyRecord(item)
+            copy.location = GetItemLocation(item, location)
+            result.items[#result.items + 1] = copy
+        end
+    end
+    return result
+end
+
+--- Return copies of retained confirmed sends, newest first. Recipient filters use owned matches only.
+function Wild.GetOutgoingMail(role, charKey)
+    assert(not role or role == "all" or role == "sender" or role == "recipient", "Unknown outgoing mail filter.")
+    local ds, scope = GetDatastore(), Wild.GetLedgerScope()
+    if not ds or not scope then return {} end
+    charKey = charKey or GetCharKey()
+    local owners, bareNames = {}, {}
+    for _, character in ipairs(Wild.GetLedgerCharacters()) do
+        local key = NormalizeMailAddress(character.key)
+        if key then
+            local name = key:match("^([^-]+)")
+            owners[key] = owners[key] == nil and character.key or false
+            bareNames[name] = bareNames[name] == nil and character.key or false
+        end
+    end
+    local rows = {}
+    for index = #ds.outgoingMail, 1, -1 do
+        local record = ds.outgoingMail[index]
+        if record.scope == scope then
+            local owner = owners[record.recipientKey] or nil
+            if owner and not record.recipient:find("-", 1, true) and bareNames[Lower(record.recipient)] ~= owner then
+                owner = nil
+            end
+            if not role or role == "all" or (role == "sender" and record.sender == charKey)
+                or (role == "recipient" and owner == charKey) then
+                local row = CopyRecord(record)
+                row.recipientCharacter = owner
+                rows[#rows + 1] = row
+            end
+        end
+    end
+    return rows
 end
 
 local function VisitInventory(ds, visit)
@@ -420,7 +641,7 @@ function Wild.FindItems(query, includeUnnamed)
             for _, item in ipairs(items or {}) do
                 local id = item.itemID
                 if not matchedNames[id] and IsUnexpired(item, now) then
-                    local name = GetRecordedItemName(item) or C_Item.GetItemNameByID(id)
+                    local name = Wild.GetRecordedItemName(item)
                     if unnamed and (name or unnamed[id] == nil) then unnamed[id] = not name end
                     if name and Lower(name):find(lowerQuery, 1, true) then matchedNames[id] = name end
                 end
@@ -586,7 +807,6 @@ end
 
 do
     local frame = CreateFrame("Frame")
-    local isBankOpen = false
     for _, event in ipairs({
         "BANKFRAME_OPENED", "BANKFRAME_CLOSED", "PLAYER_INTERACTION_MANAGER_FRAME_SHOW",
         "PLAYER_INTERACTION_MANAGER_FRAME_HIDE", "PLAYERBANKSLOTS_CHANGED", "BANK_TABS_CHANGED",
@@ -612,7 +832,10 @@ do
         elseif event == "BANKFRAME_OPENED" or event == "BANKFRAME_CLOSED" then
             isBankOpen = event == "BANKFRAME_OPENED"
         end
-        if not isBankOpen then return end
+        if not isBankOpen then
+            SetCurrentRead(LOCATION_BANK, nil)
+            return
+        end
         if event ~= "PLAYER_ACCOUNT_BANK_TAB_SLOTS_CHANGED" then Wild.SnapshotBank() end
         if event ~= "PLAYERBANKSLOTS_CHANGED" and event ~= "PLAYERREAGENTBANKSLOTS_CHANGED"
             and event ~= "REAGENTBANK_PURCHASED" then Wild.SnapshotWarbandBank() end
@@ -635,15 +858,35 @@ end
 
 do
     local frame = CreateFrame("Frame")
-    local isMailboxOpen, pendingSend
+    local pendingSend, stagedCopper, stagedCOD
     for _, event in ipairs({ "MAIL_SHOW", "MAIL_CLOSED", "MAIL_INBOX_UPDATE", "MAIL_SEND_SUCCESS", "MAIL_FAILED" }) do
         frame:RegisterEvent(event)
     end
 
-    if SendMail and hooksecurefunc then
-        -- Both Blizzard and Wild call SendMail; success may clear the compose slots first.
+    if canCaptureGold then
+        -- Blizzard stages both amounts before SendMail. COD is not outgoing gold.
+        hooksecurefunc("SetSendMailMoney", function(copper)
+            stagedCopper = isMailboxOpen and IsCopperOrCount(copper) and copper or nil
+        end)
+        hooksecurefunc("SetSendMailCOD", function(copper)
+            stagedCOD = isMailboxOpen and IsCopperOrCount(copper) and copper or nil
+        end)
+    end
+
+    if canCaptureSend then
         hooksecurefunc("SendMail", function(address)
-            if isMailboxOpen then pendingSend = CaptureOutgoingMail(address) end
+            local copper
+            if stagedCopper ~= nil and stagedCOD ~= nil and (stagedCOD == 0 or stagedCopper == 0) then
+                copper = stagedCopper
+            end
+            stagedCopper, stagedCOD = nil, nil
+            if not isMailboxOpen then return end
+            if pendingSend then
+                -- MAIL_SEND_SUCCESS has no message ID. Do not guess between overlapping attempts.
+                pendingSend.ambiguous = true
+                return
+            end
+            pendingSend = CaptureOutgoingMail(address, copper, ReadMailPending() == true)
         end)
     end
 
@@ -652,17 +895,28 @@ do
             isMailboxOpen = true
         elseif event == "MAIL_CLOSED" then
             isMailboxOpen = false
+            stagedCopper, stagedCOD = nil, nil
+            SetCurrentRead(LOCATION_MAIL, nil)
         elseif event == "MAIL_INBOX_UPDATE" then
             if isMailboxOpen then SnapshotInbox() end
         elseif event == "MAIL_SEND_SUCCESS" then
+            local pending = ReadMailPending()
+            if pending == true then return end
             local batch = pendingSend
             pendingSend = nil
-            if batch then
-                RecordSentMail(batch)
-                Wild.SnapshotBags()
+            local ds = batch and not batch.ambiguous and GetDatastore()
+            if ds and batch.sender == GetCharKey() then
+                local confirmedAt = time()
+                if pending == false and batch.observedSend and batch.scope and batch.scope == Wild.GetLedgerScope() then
+                    RecordOutgoingMail(ds, batch, confirmedAt)
+                end
+                if #batch.items > 0 then
+                    RecordSentMail(ds, batch, confirmedAt)
+                    Wild.SnapshotBags()
+                end
             end
         elseif event == "MAIL_FAILED" then
-            pendingSend = nil
+            pendingSend, stagedCopper, stagedCOD = nil, nil, nil
         end
     end)
 end

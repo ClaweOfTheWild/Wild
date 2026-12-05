@@ -779,8 +779,278 @@ local function GetItemSubClassList(classID)
 end
 
 -- ============================================================
--- Tab: Character (Reputation + Currency combined)
+-- Tab: Character
 -- ============================================================
+local LEDGER_VIEWS = {
+    { "profile", "Profile" }, { "bags", "Bags" }, { "equipped", "Equipment" },
+    { "bank", "Personal bank" }, { "inbox", "Inbox attachments" }, { "outgoing", "Outgoing Mail" },
+}
+local LEDGER_MAIL_FILTERS = {
+    { "all", "All recorded sends" }, { "sender", "Selected sender" }, { "recipient", "Selected recipient" },
+}
+local LEDGER_LOCATION = { bags = "bags", equipped = "equipped", bank = "bank", inbox = "mail" }
+
+local function LedgerLabel(choices, key)
+    for _, choice in ipairs(choices) do
+        if choice[1] == key then return choice[2] end
+    end
+end
+
+local function CreateLedgerSection(parent, onResize)
+    local section = CreateFrame("Frame", nil, parent, "BackdropTemplate")
+    section:SetPoint("TOPLEFT", 16, -16)
+    section:SetPoint("TOPRIGHT", -16, -16)
+    section:SetBackdrop({ bgFile = "Interface\\Buttons\\WHITE8X8", edgeFile = "Interface\\Buttons\\WHITE8X8", edgeSize = 1 })
+    section:SetBackdropColor(0.07, 0.11, 0.09, 0.8)
+    section:SetBackdropBorderColor(0.24, 0.34, 0.28, 1)
+
+    local function Text(owner, font)
+        local text = owner:CreateFontString(nil, "ARTWORK", font)
+        text:SetJustifyH("LEFT")
+        return text
+    end
+
+    local title = section:CreateFontString(nil, "ARTWORK", "GameFontNormalLarge")
+    title:SetPoint("TOPLEFT", 12, -12)
+    title:SetText("Character Ledger")
+    local hint = Text(section, "GameFontHighlightSmall")
+    hint:SetPoint("TOPLEFT", title, "BOTTOMLEFT", 0, -6)
+    hint:SetText("Browse recorded data without changing characters or rules. Open each character's bank and mailbox to record their contents.")
+
+    local function Dropdown(width)
+        local frame = CreateFrame("DropdownButton", nil, section, "WowStyle1DropdownTemplate")
+        frame:SetSize(width, 24)
+        return frame
+    end
+    local characterMenu, viewMenu, roleMenu = Dropdown(224), Dropdown(154), Dropdown(174)
+    characterMenu:SetPoint("TOPLEFT", hint, "BOTTOMLEFT", 0, -8)
+    viewMenu:SetPoint("LEFT", characterMenu, "RIGHT", 8, 0)
+    roleMenu:SetPoint("TOPLEFT", characterMenu, "BOTTOMLEFT", 0, -8)
+
+    local status = Text(section, "GameFontHighlightSmall")
+    local pager = CreateFrame("Frame", nil, section)
+    pager:SetSize(300, 22)
+    pager:SetPoint("TOPLEFT", status, "BOTTOMLEFT", 0, -6)
+    local function PageButton(text)
+        local button = CreateFrame("Button", nil, pager, "UIPanelButtonTemplate")
+        button:SetSize(74, 22)
+        button:SetText(text)
+        return button
+    end
+    local previous, nextPage = PageButton("Previous"), PageButton("Next")
+    previous:SetPoint("LEFT")
+    nextPage:SetPoint("LEFT", previous, "RIGHT", 4, 0)
+    local pageText = pager:CreateFontString(nil, "ARTWORK", "GameFontHighlightSmall")
+    pageText:SetPoint("LEFT", nextPage, "RIGHT", 8, 0)
+
+    local body = CreateFrame("Frame", nil, section)
+    local rows, used = {}, 0
+    local selectedKey, view, role, page = nil, "profile", "all", 1
+
+    local function HideItemTooltip(row)
+        if GameTooltip:IsOwned(row) then GameTooltip:Hide() end
+    end
+    local function AddRow(text, detail, item)
+        used = used + 1
+        local row = rows[used]
+        if not row then
+            row = CreateFrame("Frame", nil, body)
+            row.label = Text(row, "GameFontHighlight")
+            row.label:SetPoint("TOPLEFT", 0, -3)
+            row.detail = Text(row, "GameFontHighlightSmall")
+            row.detail:SetPoint("TOPLEFT", row.label, "BOTTOMLEFT", 0, -3)
+            row.wildLedgerItem = true
+            row:SetScript("OnEnter", function(self)
+                if self.item then Wild.ShowRecordedItemTooltip(self, self.item) end
+            end)
+            row:SetScript("OnLeave", HideItemTooltip)
+            row:SetScript("OnHide", HideItemTooltip)
+            rows[used] = row
+        end
+        if row.item ~= item then HideItemTooltip(row) end
+        row.item = item
+        row:EnableMouse(item ~= nil)
+        row.label:SetText(text)
+        row.detail:SetText(detail or "")
+        row.detail:SetShown(detail ~= nil)
+        row:Show()
+    end
+
+    local function Layout()
+        local width = math.max(1, section:GetWidth() - 24)
+        hint:SetWidth(width)
+        status:SetWidth(width)
+        status:ClearAllPoints()
+        status:SetPoint("TOPLEFT", view == "outgoing" and roleMenu or characterMenu, "BOTTOMLEFT", 0, -8)
+        body:ClearAllPoints()
+        body:SetPoint("TOPLEFT", pager:IsShown() and pager or status, "BOTTOMLEFT", 0, -6)
+        body:SetWidth(width)
+        local height = 0
+        for index, row in ipairs(rows) do
+            if index > used then
+                row:Hide()
+                row.item = nil
+            else
+                row:SetPoint("TOPLEFT", body, "TOPLEFT", 0, -height)
+                row:SetWidth(width)
+                row.label:SetWidth(width)
+                row.detail:SetWidth(width)
+                local rowHeight = math.max(14, math.ceil(row.label:GetStringHeight())) + 6
+                if row.detail:IsShown() then rowHeight = rowHeight + math.ceil(row.detail:GetStringHeight()) + 3 end
+                row:SetHeight(rowHeight)
+                height = height + rowHeight
+            end
+        end
+        body:SetHeight(math.max(1, height))
+        local controls = 24 + (view == "outgoing" and 32 or 0) + (pager:IsShown() and 28 or 0)
+        section:SetHeight(52 + controls + height + math.ceil(title:GetStringHeight())
+            + math.ceil(hint:GetStringHeight()) + math.ceil(status:GetStringHeight()))
+        onResize(section:GetHeight())
+    end
+    local lastWidth
+    section:HookScript("OnSizeChanged", function(_, width)
+        if width == lastWidth or width <= 0 then return end
+        lastWidth = width
+        Layout()
+    end)
+
+    local function ObservationText(label, record)
+        if not record then return label .. ": not observed" end
+        return label .. (record.isFresh and ": observed this session" or ": last known")
+            .. " - " .. date("%Y-%m-%d %H:%M:%S", record.observedAt)
+    end
+    local function ItemText(item)
+        return string.format("%dx %s (ID %d)", item.count, Wild.GetRecordedItemName(item) or "Unknown item", item.itemID)
+    end
+    local function RenderPage(records, pageSize, render)
+        local pages = math.max(1, math.ceil(#records / pageSize))
+        page = math.max(1, math.min(page, pages))
+        pager:SetShown(pages > 1)
+        previous:SetEnabled(page > 1)
+        nextPage:SetEnabled(page < pages)
+        pageText:SetText(string.format("Page %d of %d", page, pages))
+        for index = (page - 1) * pageSize + 1, math.min(#records, page * pageSize) do render(records[index]) end
+    end
+    local function CharacterLabel(character)
+        return character.key .. (character.isCurrent and " (current)" or " (last known)")
+    end
+    local function Refresh()
+        local current, selected
+        for index, character in ipairs(Wild.GetLedgerCharacters()) do
+            if index == 1 then current = character end
+            if character.key == selectedKey then selected = character end
+        end
+        selected = selected or current
+        selectedKey = selected and selected.key
+        characterMenu:OverrideText(selected and CharacterLabel(selected) or "No character available")
+        viewMenu:OverrideText(LedgerLabel(LEDGER_VIEWS, view))
+        roleMenu:OverrideText(LedgerLabel(LEDGER_MAIL_FILTERS, role))
+        characterMenu:SetEnabled(selected ~= nil)
+        viewMenu:SetEnabled(selected ~= nil)
+        roleMenu:SetEnabled(selected ~= nil)
+        roleMenu:SetShown(view == "outgoing")
+        used = 0
+        pager:Hide()
+        if not selected then
+            status:SetText("The Ledger is not available because Wild cannot identify this client or ruleset.")
+        elseif view == "profile" then
+            local profile = Wild.GetLedgerProfile(selectedKey)
+            status:SetText(ObservationText("Character profile", profile))
+            if profile then
+                local class = Wild.CLASS_LABELS and Wild.CLASS_LABELS[profile.class] or profile.class
+                local professions = {}
+                for id, name in pairs(profile.professions or {}) do
+                    professions[#professions + 1] = type(name) == "string" and name or ("Skill " .. id)
+                end
+                table.sort(professions)
+                AddRow("Level: " .. profile.level)
+                AddRow("Item level: " .. (profile.ilvl or "Unknown"))
+                AddRow("Class: " .. (class or "Unknown") .. "   Race: " .. (profile.race or "Unknown")
+                    .. "   Faction: " .. (profile.faction or "Unknown"))
+                AddRow("Primary professions: " .. (not profile.professions and "Unknown"
+                    or #professions == 0 and "None" or table.concat(professions, ", ")))
+            end
+        elseif view == "outgoing" then
+            local available, gold = Wild.CanObserveOutgoingMail()
+            local limit = not available and " New sends cannot be recorded on this client."
+                or not gold and " Outgoing gold is not available." or ""
+            status:SetText("Retained, observed sends only. Sent does not mean delivered." .. limit)
+            local records = Wild.GetOutgoingMail(role, selectedKey)
+            if #records == 0 then AddRow("No confirmed sends recorded for this filter.") end
+            RenderPage(records, 6, function(send)
+                local items = {}
+                for _, item in ipairs(send.items) do items[#items + 1] = ItemText(item) end
+                local copper = send.copper == nil and "Gold not observed"
+                    or send.copper == 0 and "No gold sent" or "Gold sent: " .. Wild.FormatGold(send.copper)
+                local detail = "Confirmed: " .. date("%Y-%m-%d %H:%M:%S", send.sentAt) .. "   " .. copper
+                detail = detail .. "\n" .. (#items == 0 and "No attachments" or table.concat(items, ", "))
+                AddRow("Sent: " .. send.sender .. " to " .. send.recipient .. (send.recipientCharacter and " (owned)" or ""), detail)
+            end)
+        else
+            local location = LEDGER_LOCATION[view]
+            local snapshot = Wild.GetLedgerStorage(selectedKey, location)
+            local text = ObservationText(LedgerLabel(LEDGER_VIEWS, view), snapshot)
+            if snapshot and not snapshot.isComplete then
+                text = text .. (snapshot.isComplete == false and " (partial read)" or " (coverage not recorded)")
+            end
+            status:SetText(text)
+            if snapshot then
+                if #snapshot.items == 0 then AddRow("No items in this observation.") end
+                RenderPage(snapshot.items, 12, function(item)
+                    local extra = item.location ~= location and (" - " .. Wild.GetInventoryLocationLabel(item.location)) or ""
+                    AddRow(ItemText(item) .. extra, nil, item)
+                end)
+            end
+        end
+        Layout()
+    end
+
+    characterMenu:SetupMenu(function(_, menu)
+        menu:SetScrollMode(MENU_MAX_HEIGHT)
+        for _, character in ipairs(Wild.GetLedgerCharacters()) do
+            menu:CreateRadio(CharacterLabel(character), function(key) return key == selectedKey end,
+                function(key) selectedKey, page = key, 1; Refresh() end, character.key)
+        end
+    end)
+    viewMenu:SetupMenu(function(_, menu)
+        for _, choice in ipairs(LEDGER_VIEWS) do
+            menu:CreateRadio(choice[2], function(value) return view == value end,
+                function(value) view, page = value, 1; Refresh() end, choice[1])
+        end
+    end)
+    roleMenu:SetupMenu(function(_, menu)
+        for _, choice in ipairs(LEDGER_MAIL_FILTERS) do
+            menu:CreateRadio(choice[2], function(value) return role == value end,
+                function(value) role, page = value, 1; Refresh() end, choice[1])
+        end
+    end)
+    previous:SetScript("OnClick", function() page = page - 1; Refresh() end)
+    nextPage:SetScript("OnClick", function() page = page + 1; Refresh() end)
+
+    local function Select(wantedView, characterKey, wantedRole)
+        wantedView, wantedRole = wantedView or "profile", wantedRole or "all"
+        if not LedgerLabel(LEDGER_VIEWS, wantedView) or not LedgerLabel(LEDGER_MAIL_FILTERS, wantedRole) then
+            return false, "Unknown Character Ledger view or mail filter."
+        end
+        local key
+        if characterKey then
+            if type(characterKey) ~= "string" then return false, "Use a character name and realm." end
+            local lower = strlower or string.lower
+            for _, character in ipairs(Wild.GetLedgerCharacters()) do
+                if lower(character.key) == lower(characterKey) then key = character.key; break end
+            end
+            if not key then return false, "No Ledger character matches that name and realm." end
+        end
+        selectedKey, view, role, page = key, wantedView, wantedRole, 1
+        Refresh()
+        return true
+    end
+    local function RefreshObservation(source)
+        if not source or source == "profile" or source == view or source == LEDGER_LOCATION[view] then Refresh() end
+    end
+    return section, RefreshObservation, Select
+end
+
 local function CreateCharacterTab(namespace)
     local panel = CreateFrame("Frame")
     local source = "settings"
@@ -794,12 +1064,22 @@ local function CreateCharacterTab(namespace)
     sc:SetHeight(1600)
     scrollFrame:SetScrollChild(sc)
     HookScrollChildWidth(scrollFrame, sc)
+    local settingsHeight = 1600
+    local ledger, RefreshLedger, SelectLedger = CreateLedgerSection(sc, function(height)
+        sc:SetHeight(settingsHeight + height)
+    end)
+    function panel:RefreshLedger(source) RefreshLedger(source) end
+    function panel:SelectLedger(...)
+        local ok, reason = SelectLedger(...)
+        if ok then scrollFrame:SetVerticalScroll(0) end
+        return ok, reason
+    end
 
     -- =========================================
     -- Section: Vendor
     -- =========================================
     local vendorTitle = sc:CreateFontString(nil, "ARTWORK", "GameFontNormalLarge")
-    vendorTitle:SetPoint("TOPLEFT", 16, -16)
+    vendorTitle:SetPoint("TOPLEFT", ledger, "BOTTOMLEFT", 0, -24)
     vendorTitle:SetText("Vendor")
 
     local vendorDesc = sc:CreateFontString(nil, "ARTWORK", "GameFontHighlightSmall")
@@ -902,7 +1182,7 @@ local function CreateCharacterTab(namespace)
     currDesc:SetPoint("TOPLEFT", currTitle, "BOTTOMLEFT", 0, -8)
     currDesc:SetPoint("RIGHT", sc, "RIGHT", -16, 0)
     currDesc:SetJustifyH("LEFT")
-    currDesc:SetText("|cff888888View your currencies. Choose how expansion groups are displayed.|r")
+    currDesc:SetText("|cff888888This list shows the signed-in character's currencies. Choose how expansion groups are displayed.|r")
 
     local currModeLabel = sc:CreateFontString(nil, "ARTWORK", "GameFontHighlight")
     currModeLabel:SetPoint("TOPLEFT", currDesc, "BOTTOMLEFT", 0, -16)
@@ -1043,7 +1323,8 @@ local function CreateCharacterTab(namespace)
         end
 
         listFrame:SetHeight(math.max(1, -yOffset))
-        sc:SetHeight(math.max(1600, 500 + (-yOffset)))
+        settingsHeight = math.max(1600, 500 + (-yOffset))
+        sc:SetHeight(settingsHeight + ledger:GetHeight())
     end
 
     currModeDropdown:SetupMenu(function(_, rootDescription)
@@ -1059,6 +1340,7 @@ local function CreateCharacterTab(namespace)
     end)
 
     panel:SetScript("OnShow", function()
+        RefreshLedger()
         if Wild.db then
             repairCB:SetChecked(Wild.db.vendorAutoRepair)
             guildRepairCB:SetChecked(Wild.db.vendorRepairUseGuild)
