@@ -24,12 +24,30 @@
       color: var(--ink); font-size: .9rem; font-weight: 650;
     }
     .topline nav a:hover { color: var(--accent); }
-    .hero { padding-block: clamp(3.6rem, 7vw, 6rem) clamp(3.6rem, 6vw, 5rem); }
+    .hero {
+      display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, .8fr);
+      align-items: center; gap: clamp(1.25rem, 5vw, 4.5rem);
+      padding-block: clamp(3.6rem, 7vw, 6rem) clamp(3.6rem, 6vw, 5rem);
+    }
     .hero .eyebrow { display: flex; align-items: center; gap: .7rem; color: var(--green); }
     .hero .eyebrow::before { content: ""; width: 1.75rem; height: 1px; background: currentColor; }
     h1 {
-      margin-block: .65rem 1.1rem; color: var(--accent);
-      font: 400 clamp(3.3rem, 8vw, 6rem)/.96 var(--serif); letter-spacing: -.05em;
+      margin-block: .65rem 1.1rem; color: var(--accent); overflow-wrap: anywhere;
+      font: 700 clamp(3rem, 8vw, 6rem)/1.06 var(--display); letter-spacing: .01em;
+    }
+    .hero-seal {
+      display: block; justify-self: center; width: min(100%, 192px); height: auto;
+      outline: 1px solid var(--line); outline-offset: .45rem; border-radius: 1rem;
+    }
+    @media (min-resolution: 2dppx) {
+      .hero-seal { max-width: 128px; }
+    }
+    @media (min-resolution: 3dppx) {
+      .hero-seal { max-width: 85px; }
+    }
+    @media (max-width: 39rem) {
+      .hero { grid-template-columns: minmax(0, 1fr); }
+      .hero-seal { width: min(30%, 6rem); justify-self: start; }
     }
     .intro { max-width: 35ch; color: var(--ink); font-size: clamp(1rem, 1.7vw, 1.2rem); }
     .tools-button {
@@ -82,10 +100,13 @@
       </nav>
     </div>
     <div class="hero wrap">
-      <p class="eyebrow">World of Warcraft</p>
-      <h1>The Wild</h1>
-      <p class="intro">Find the Wild add-on for Retail and Forever. Use companion tools in your browser.</p>
-      <a class="tools-button" href="#tools">Explore the tools <span aria-hidden="true">&darr;</span></a>
+      <div>
+        <p class="eyebrow">World of Warcraft</p>
+        <h1>The Wild</h1>
+        <p class="intro">Find the Wild add-on for Retail and Forever. Use companion tools in your browser.</p>
+        <a class="tools-button" href="#tools">Explore the tools <span aria-hidden="true">&darr;</span></a>
+      </div>
+      <img class="hero-seal" src="assets/wild.png" width="256" height="256" alt="">
     </div>
   </header>
 

@@ -63,7 +63,10 @@
     }
     .game { color: var(--accent); }
     .game span { color: var(--quiet); }
-    h1 { font: 400 clamp(2.3rem, 4.1vw, 4.25rem)/1.03 var(--serif); letter-spacing: -.035em; }
+    h1 {
+      font: 700 clamp(2rem, 4.1vw, 4.25rem)/1.08 var(--display);
+      letter-spacing: .01em; overflow-wrap: anywhere;
+    }
     .intro { max-width: 56ch; margin: 13px 0 0; color: var(--quiet); }
     .earned-box {
       grid-area: earned; align-self: center;

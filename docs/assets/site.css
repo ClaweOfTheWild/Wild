@@ -1,3 +1,11 @@
+@font-face {
+  font-family: "National Park";
+  src: url("fonts/national-park/national-park-latin-700.woff2") format("woff2");
+  font-style: normal;
+  font-weight: 700;
+  font-display: swap;
+}
+
 :root {
   color-scheme: dark;
   --ground: #101914;
@@ -14,6 +22,7 @@
   --moon-raised: #3c304d;
   --green: #b4d9ae;
   --serif: Georgia, "Times New Roman", serif;
+  --display: "National Park", system-ui, sans-serif;
 }
 
 body { margin: 0; background: var(--ground); color: var(--ink); }
