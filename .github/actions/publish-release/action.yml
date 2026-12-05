@@ -1,6 +1,6 @@
 ---
-name: Publish merged PR release
-description: Publish one numeric version for a merged Wild pull request.
+name: Publish Wild release
+description: Publish one numeric version for a push to Wild main.
 outputs:
   version:
     description: The published or previously published numeric version.
@@ -8,7 +8,7 @@ outputs:
 runs:
   using: composite
   steps:
-    - name: Publish the merged PR
+    - name: Publish the pushed commit
       id: publish
       shell: pwsh
       env:
