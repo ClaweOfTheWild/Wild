@@ -24,7 +24,7 @@ After you implement and verify a code change, always commit it and push it direc
 
 - **Addon table**: `local ADDON_NAME, Wild = ...` at the top of every file. All public API and state lives on `Wild`.
 - **Saved variables**: `WildDB` is the single persistent store (declared in `Wild.toc`). Referenced as `Wild.db` after `ADDON_LOADED`. Settings and rules stay at the root. `Wild.GetClientData()` selects the current client family and data schema for inventory snapshots, sent-mail estimates, and container choices. Untagged records are archived, not used as current data.
-- **Load order** is defined in [Wild.toc](../Wild.toc). `Core.lua` loads first (defaults, migrations), `NativeSettings.lua` registers native Settings pages, and `Settings.lua` loads last (canvas editor factories). New feature files go **before** `Settings.lua`.
+- **Load order** is defined in [Wild.toc](../Wild.toc). `Core.lua` loads first (defaults, migrations), `SettingsWindow.lua` owns the settings window, and `Settings.lua` loads last (canvas editor factories). New feature files go **before** `Settings.lua`.
 - **Defaults** for new settings go in the `defaults` table in `Core.lua`. Defaults are deep-merged on load via `ApplyDefaults`.
 
 ### Container Scanning
@@ -45,13 +45,13 @@ Bank scanning covers:
 - Manual ID additions start disabled independently of the discovery default. `Wild.SetContainerAutoOpen(itemID, enabled)` validates, saves, notifies, and applies per-ID changes. `Wild.GetContainers()` returns sorted display records, and `Wild.ScanContainers()` rescans and permits retries after an opening timeout.
 - Opening uses `C_Container.UseContainerItem` only for enabled loot containers, one at a time, after revalidating the bag slot. It waits for confirmed consumption, item data, locks, cooldowns, loot closure, and safe player/context state. Never let contextual right-click behavior sell, mail, trade, or bank a container instead.
 - Reuse the shared item-action evidence helpers, including physical bags excluded from selection. Chain through bag, item-data, loot, interaction, and player-state events; timers are confirmation safety timeouts only. Preserve synchronous completion events without reentrant item uses.
-- Native **Containers** contains the discovery default and manual ID dialog. Its **Container List** child canvas is lazy, scrollable, and preserves per-ID choices when native Defaults are used. See the [container guide](../README.md#auto-open-bag-containers) for commands and API contracts.
+- **Containers** contains the discovery default and manual ID entry. Its **Container List** child canvas is lazy and scrollable. Page Defaults preserve per-ID choices. See the [container guide](../README.md#auto-open-bag-containers) for commands and API contracts.
 
 ## Core Design Principles
 
 1. **Every feature must be controllable via slash commands** (`/wild <subcommand>`). The UI is a convenience layer, not the only interface.
 2. **Every feature must be callable via the Lua API** on the `Wild` table so macros and other addons can interact programmatically.
-3. **No combat-lockdown issues.** Never use `SetAttribute` or create secure frames. The settings interface uses Blizzard's Settings API and ordinary addon widgets.
+3. **No combat-lockdown issues.** Never use `SetAttribute` or create secure frames. The Wild window uses ordinary addon widgets and does not register with Blizzard Settings.
 4. **Minimal footprint.** Only automate what the user explicitly enables. Most features default to **off** (see defaults in `Core.lua`).
 5. **Event-driven over time-based.** Prefer WoW API events (`BAG_UPDATE_DELAYED`, `ITEM_DATA_LOAD_RESULT`, `MAIL_SEND_SUCCESS`, etc.) over `C_Timer.After`. Timers only for safety timeouts or inherently time-based logic (debounce). The intent processing queue, item pre-loading, and multi-phase operations (transfers) must all chain via events.
 6. **Reagent bag always included by default.** Use `Wild.GetPlayerBags()` to get the correct bag list.
@@ -156,11 +156,11 @@ for each entry.
 All public functions live on the `Wild` table and can be called from macros or other addons:
 
 ```lua
--- Settings > AddOns > Wild
+-- Wild settings window
 Wild.OpenSettings()              -- Returns true/false; optional page name
-Wild.OpenNativeSettings()        -- Returns true/false
-Wild.OpenNativeSettings("Speed") -- Optional page name, case-insensitive
-Wild.ToggleSettings()            -- Compatibility alias; opens native Settings, never toggles it closed
+Wild.OpenSettings("Speed")       -- Page names are case-insensitive
+Wild.OpenNativeSettings()        -- Compatibility alias; opens the Wild window
+Wild.ToggleSettings()            -- Compatibility alias; opens the Wild window, never closes it
 
 -- Feature toggles
 Wild.SetFeatureEnabled(feature, enabled)  -- "lfg", "circle", "repair", "loot", "bank"
@@ -199,7 +199,7 @@ Wild.GetFilterRules()        -- Returns the rules table
 Wild.GetSetting(key)
 Wild.SetSetting(key, value)
 Wild.GetDefaultSetting(key)      -- Returns a copy for table-valued defaults
-Wild.NotifySettingsChanged(key)  -- Refresh native controls and editors after direct table mutations
+Wild.NotifySettingsChanged(key)  -- Refresh controls and editors after direct table mutations
 Wild.ResetSettings()
 
 -- Money display (amount in copper; follows WoW's colorblind setting)
@@ -214,31 +214,30 @@ Wild.FormatGold(copper)
 4. Expose enable/disable and configuration via `Wild.*` functions.
 5. Add slash commands and catalog entries for each player-facing setting,
    action, or query in `SlashCommands.lua`.
-6. Add a native page in `NativeSettings.lua`, using standard Settings controls wherever possible. Use a canvas editor in `Settings.lua` only for richer controls.
-7. All state reads/writes go through `Wild.db`. Use shared setters and notify native controls and editors after directly changing rule or actor tables.
+6. Add the page to the navigation and use the control helpers in `SettingsWindow.lua`. Use a canvas editor in `Settings.lua` for richer controls.
+7. All state reads/writes go through `Wild.db`. Use shared setters and notify controls and editors after directly changing rule or actor tables.
 
 ## UI Conventions
 
-- Native `Settings > AddOns > Wild` is the only settings window. `/wild`, `/wild native [page]`, `Wild.OpenSettings()`, `Wild.OpenNativeSettings()`, and the compatibility API `Wild.ToggleSettings()` all open native Settings. Repeated calls do not close it or discard pending game settings.
-- Prefer standard Blizzard controls, layouts, search, tooltips, color pickers, and input dialogs. Native controls use proxy settings backed by `Wild.db`; do not create a second configuration store or add a settings library.
-- Pass evaluated scalar default values to `Settings.RegisterProxySetting`, never default callbacks. Blizzard evaluates callable defaults outside a secure wrapper during initialization, tainting the setting's `variable` field and subsequent native action-button settings lookups. Getter and setter callbacks remain supported.
+- The Wild window is the only Wild settings host. `/wild`, `/wild native [page]`, `Wild.OpenSettings()`, `Wild.OpenNativeSettings()`, and `Wild.ToggleSettings()` open it. Repeated calls do not close it or change pending game settings. Keep it movable, on screen, and nonmodal.
+- Prefer standard Blizzard widgets, tooltips, and color pickers inside the Wild layout. Bind controls to `Wild.db` through shared getters and setters. Do not register Blizzard Settings pages or proxies, or create a second configuration store or settings library.
 - Settings dropdowns use `DropdownButton` with `WowStyle1DropdownTemplate` and `SetupMenu`; actor label menus use `MenuUtil.CreateContextMenu`. Never use `UIDropDownMenuTemplate`, `UIDropDownMenu_*`, or `ToggleDropDownMenu`: their shared globals can taint Blizzard's secure action paths even when initialized in a hidden settings window.
 - Cast History leaves `UseAction` and secure action-button scripts untouched, even when disabled. Action-bar item casts use the bag/equipment spell cache and `UNIT_SPELLCAST_SENT`/`UNIT_SPELLCAST_SUCCEEDED`; the sent event preserves item metadata if a bag update removes the last stack before the success event.
-- Native pages preserve existing options and units. The number beside each slider is an inline edit box: click it, enter a value, then press Enter to save. Escape or focus loss cancels the draft. Preserve units outside focus, numeric precision, and the existing input limits; center-circle size and volume timeout can exceed their slider ranges. Release inline controls when native rows are reused. Native page Defaults reset configuration only, never rules, actors, or collected data. The existing explicit `/wild reset` remains separate.
+- Preserve existing options and units. The number beside each slider is an inline edit box: select it, enter a value, and press Enter to save. Escape or focus loss cancels the draft. Preserve units outside focus, numeric precision, and existing input limits. Center-circle size and volume timeout can exceed their slider ranges. Page Defaults reset configuration only, never rules, actors, or collected data. The explicit `/wild reset` remains separate.
 - Settings remain editable while their feature is disabled, so users can configure options before enabling automation. Parent controls group related options without blocking edits. Center-circle opacity supports **0-100%**.
-- World-event helpers are grouped under the native **Events** category, with **Darkmoon Faire** and **Saltheril's Soiree** child pages. Add future world-event helpers under their event name in this group. Preserve the `Soiree` navigation alias and existing slash/public APIs when organizing pages.
-- The native **Events > Darkmoon Faire** page retains **Show Shopping List Now**, which uses `Wild.ShowDarkmoonHelper()` independently of automatic helper visibility and location.
-- Intent Rules, Actors, Character, Dungeon Bar, and Auto-Reply create their richer canvas editors lazily through `Wild.CreateSettingsCanvas()`. Each native page retains its own instance. Heavy editors use scroll wrappers (`HookScrollChildWidth`).
-- Refreshing settings must not write saved values or discard focused, unsaved text. Native proxy bindings guard against change callbacks caused by clamped slider display values; the label still shows the actual saved value. Settings visibility includes native Wild pages and Wild controls displayed in native search results.
+- World-event helpers are grouped under **Events**, with **Darkmoon Faire** and **Saltheril's Soiree** child pages. Add future world-event helpers under their event name in this group. Preserve the `Soiree` navigation alias and existing slash commands and public APIs.
+- The **Events > Darkmoon Faire** page retains **Show Shopping List Now**, which uses `Wild.ShowDarkmoonHelper()` independently of automatic helper visibility and location.
+- Rich editors use `Wild.CreateSettingsCanvas()`. Each page creates its own instance on first use. Heavy editors use scroll wrappers (`HookScrollChildWidth`).
+- Refreshing settings must not write saved values or discard focused, unsaved text. Slider refresh must not save the displayed clamp; the field shows the actual saved value. The Wild window alone controls settings-open visibility.
 - No global frame names on child widgets except where required by templates.
 - Dark backdrop with subtle borders. Refer to existing panels for colour values.
 - Addon chat prefix: `|cff00ccffWild:|r` (info), `|cffff6600Wild:|r` (warning/error).
 - Use `Wild.Print(message)` for chat output containing item links, including rule summaries and debug messages. It inserts a native item texture immediately before every item hyperlink without changing the link or its quality atlas. Keep saved debug messages unformatted. Use readable action labels instead of Unicode bank arrows or mail symbols, which may be missing from the chat font.
 - `PlaySound(SOUNDKIT.IG_MAINMENU_OPTION_CHECKBOX_ON/OFF)` on checkbox toggles.
 - Format money amounts with `Wild.FormatGold(copper)`, which delegates to WoW's `GetMoneyString` with thousands separators. Native coin icons are used when colorblind mode is off; localized denomination text is used when it is on. Do not cache the formatted result or add a separate addon setting. Rule inputs still use their documented units (gold for hold targets, copper for sell-price conditions).
-- **Dialog Key** is opt-in (`dialogKey.enabled = false`, key `SPACE`). Configure it in native Settings or via `/wild dialog`. Only a physical key press confirms the topmost eligible standard popup, LFG queue proposal, queue role check, or delve entry window; nothing is auto-accepted. Named native buttons use temporary click bindings. Blizzard's unnamed, unprotected `DelvesDifficultyPickerFrame.EnterDelveButton` is clicked directly and the key is consumed so it does not also jump; Wild never chooses or changes the delve tier. Resolve these load-on-demand frames when the key is pressed rather than loading Blizzard UI addons. Normal bindings and text entry are preserved. Wild does not prepare new confirmations in combat or while Wild settings are open.
+- **Dialog Key** is opt-in (`dialogKey.enabled = false`, key `SPACE`). Configure it in **Wild > Dialog Key** or via `/wild dialog`. Only a physical key press confirms the topmost eligible standard popup, LFG queue proposal, queue role check, or delve entry window; nothing is auto-accepted. Named native buttons use temporary click bindings. Blizzard's unnamed, unprotected `DelvesDifficultyPickerFrame.EnterDelveButton` is clicked directly and the key is consumed so it does not also jump; Wild never chooses or changes the delve tier. Resolve these load-on-demand frames when the key is pressed rather than loading Blizzard UI addons. Normal bindings and text entry are preserved. Wild does not prepare new confirmations in combat or while Wild settings are open.
 - Item destruction is a separate opt-in (`dialogKey.destroy = false`). It covers `DELETE_ITEM`, `DELETE_QUEST_ITEM`, `DELETE_GOOD_ITEM`, and `DELETE_GOOD_QUEST_ITEM` only. On explicit confirmation, fill the edit box with localized `DELETE_ITEM_CONFIRM_STRING`, then use the normal Yes button. Never modify popup definitions or bypass other typed confirmations, disabled buttons, or confirmation delays.
-- **Soiree Advisor** is opt-in (`soiree.enabled = false`) and advisory-only. `/wild soiree on|off|show|hide` and the native **Events > Saltheril's Soiree** page control it. `Soiree.lua` detects the visible four-option Player Choice from Lord Saltheril's non-secret NPC GUID, reads absolute friendship standings, and requires the four current previews to be entered manually. Never parse localized descriptions or assume structured reward lists contain every invitation effect. Keep preview data session-only and clear it when the selector changes or closes. The pure `Wild.CalculateSoireeRecommendation(progress, offers)` maximizes current-week useful reputation, not a guaranteed future-week count. See [the Soiree guide](../README.md) for the input contract, APIs, and limitations.
+- **Soiree Advisor** is opt-in (`soiree.enabled = false`) and advisory-only. `/wild soiree on|off|show|hide` and **Events > Saltheril's Soiree** control it. `Soiree.lua` detects the visible four-option Player Choice from Lord Saltheril's non-secret NPC GUID, reads absolute friendship standings, and requires the four current previews to be entered manually. Never parse localized descriptions or assume structured reward lists contain every invitation effect. Keep preview data session-only and clear it when the selector changes or closes. The pure `Wild.CalculateSoireeRecommendation(progress, offers)` maximizes current-week useful reputation, not a guaranteed future-week count. See [the Soiree guide](../README.md) for the input contract, APIs, and limitations.
 
 ## Code Style
 

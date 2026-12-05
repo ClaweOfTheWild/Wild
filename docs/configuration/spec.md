@@ -48,7 +48,7 @@ interface also prevents a player from using an equivalent slash command.
   actor selections, and per-item choices.
 - All player-requested actions and queries, including creating, editing,
   ordering, and removing configurable records.
-- Controls in native Settings, richer editors, and other Wild feature panels.
+- Controls and editors in the Wild window, and other Wild feature panels.
 - The command catalog, command copying, and additional information at the
   relevant control.
 
@@ -124,7 +124,7 @@ Scenario: A text setting preserves its value
 
 Wild MUST show every slash command in one list on the **Commands** page.
 The list MUST be in alphabetical order by command syntax. Players MUST be able
-to open the page from Settings and through `/wild help`.
+to open the page from the Wild window and through `/wild help`.
 
 The list MUST include available forms, aliases, arguments, purpose, and
 applicable restrictions. Any addition or change to player functionality MUST
@@ -138,7 +138,7 @@ tooltips.
 Scenario: A player finds a command without inspecting settings controls
   Given Wild supports more than one slash command
   When the player enters /wild help
-  Then Wild opens the Commands page from Settings
+  Then Wild opens the Commands page in the Wild window
   And it shows every supported command and alias in alphabetical order
   And each entry explains its syntax and purpose
 
@@ -305,6 +305,11 @@ Scenario: A player learns an action and handles an unmet requirement
 
 ## Constraints and assumptions
 
+- The Wild window MUST be movable and remain on screen. It MUST NOT capture
+  mouse input outside its bounds or intercept normal key bindings, except
+  during text entry or explicit key capture. It MUST NOT register with
+  Blizzard Settings or change pending game settings. The `/wild native`
+  shortcut MUST continue to open the requested Wild page.
 - The game can restrict clipboard access, gameplay actions, combat behavior, or
   operations that require explicit player input. Command coverage does not
   bypass those restrictions.

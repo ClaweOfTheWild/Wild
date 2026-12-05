@@ -120,7 +120,7 @@ starts only.
 
 ## Testing strategy
 
-Run the mailbox, native settings, and intent logging fixtures with Lua 5.1.
+Run the mailbox, settings window, and intent logging fixtures with Lua 5.1.
 They simulate the WoW API to check the window lifecycle, selective pickup,
 settings and command parity, draft protection, and mail acknowledgments.
 The mailbox fixture keeps the same show callback that WoW registers and

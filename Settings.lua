@@ -5,7 +5,7 @@ local refreshingPanels = false
 local MENU_MAX_HEIGHT = 360
 
 local function SetSetting(key, value, source)
-    if not refreshingPanels then Wild.SetSetting(key, value, source or "native") end
+    if not refreshingPanels then Wild.SetSetting(key, value, source or "settings") end
 end
 
 local function RefreshPanel(panel, callback)
@@ -783,7 +783,7 @@ end
 -- ============================================================
 local function CreateCharacterTab(namespace)
     local panel = CreateFrame("Frame")
-    local source = "native"
+    local source = "settings"
 
     local scrollFrame = CreateFrame("ScrollFrame", nil, panel, "UIPanelScrollFrameTemplate")
     scrollFrame:SetPoint("TOPLEFT", 0, 0)
@@ -1207,7 +1207,7 @@ local function CreateAuctionHouseTab()
                     cb:SetScript("OnClick", function(self)
                         local checked = self:GetChecked()
                         Wild.db.auctionHouse.filters[self.enumVal] = checked
-                        Wild.NotifySettingsChanged("auctionHouse.filters", "native")
+                        Wild.NotifySettingsChanged("auctionHouse.filters", "settings")
                         PlaySound(checked and SOUNDKIT.IG_MAINMENU_OPTION_CHECKBOX_ON or SOUNDKIT.IG_MAINMENU_OPTION_CHECKBOX_OFF)
                     end)
                     filterCBs[#filterCBs + 1] = cb
@@ -1370,7 +1370,7 @@ local function CreateCraftingOrdersTab()
                     cb:SetScript("OnClick", function(self)
                         local checked = self:GetChecked()
                         Wild.db.craftingOrders.filters[self.enumVal] = checked
-                        Wild.NotifySettingsChanged("craftingOrders.filters", "native")
+                        Wild.NotifySettingsChanged("craftingOrders.filters", "settings")
                         PlaySound(checked and SOUNDKIT.IG_MAINMENU_OPTION_CHECKBOX_ON or SOUNDKIT.IG_MAINMENU_OPTION_CHECKBOX_OFF)
                     end)
                     filterCBs[#filterCBs + 1] = cb
@@ -1565,7 +1565,7 @@ local function CreateTooltipTab(namespace)
     previewHint:SetText(
         "|cff888888Visibility modes:|r\n" ..
         "|cffffffffAlways|r |cff888888\226\128\148 show on every item tooltip|r\n" ..
-        "|cffffffffWild Settings Open|r |cff888888\226\128\148 while Wild's native settings are visible|r\n" ..
+        "|cffffffffWild Settings Open|r |cff888888\226\128\148 while the Wild window is open|r\n" ..
         "|cffffffffShift/Ctrl/Alt Held|r |cff888888\226\128\148 only while holding that modifier key|r\n" ..
         "|cffffffffNever|r |cff888888\226\128\148 line is disabled|r"
     )
@@ -1592,7 +1592,7 @@ end
 -- ============================================================
 local function CreateAutoReplyTab(namespace)
     local panel = CreateFrame("Frame")
-    local source = "native"
+    local source = "settings"
 
     local scrollFrame = CreateFrame("ScrollFrame", nil, panel, "UIPanelScrollFrameTemplate")
     scrollFrame:SetPoint("TOPLEFT", 0, 0)
@@ -1737,7 +1737,7 @@ end
 -- ============================================================
 local function CreateDungeonBarTab(namespace)
     local panel = CreateFrame("Frame")
-    local source = "native"
+    local source = "settings"
 
     local scrollFrame = CreateFrame("ScrollFrame", nil, panel, "UIPanelScrollFrameTemplate")
     scrollFrame:SetPoint("TOPLEFT", 0, 0)
@@ -2216,7 +2216,7 @@ local function CreateDialogKeyTab()
         local binding = (IsControlKeyDown() and "CTRL-" or "") ..
             (IsAltKeyDown() and "ALT-" or "") ..
             (IsShiftKeyDown() and "SHIFT-" or "") .. key
-        Wild.SetDialogKey(binding, "native")
+        Wild.SetDialogKey(binding, "settings")
         StopCapture()
     end)
     capture:RegisterEvent("PLAYER_REGEN_DISABLED")
@@ -2758,7 +2758,7 @@ end
 -- ============================================================
 local function CreateIntentRulesTab(namespace)
     local panel = CreateFrame("Frame")
-    local source = "native"
+    local source = "settings"
 
     local scrollFrame = CreateFrame("ScrollFrame", nil, panel, "UIPanelScrollFrameTemplate")
     scrollFrame:SetPoint("TOPLEFT", 0, 0)
@@ -4797,7 +4797,7 @@ end
 
 local function CreateActorsTab(namespace)
     local panel = CreateFrame("Frame")
-    local source = "native"
+    local source = "settings"
 
     local scrollFrame = CreateFrame("ScrollFrame", nil, panel, "UIPanelScrollFrameTemplate")
     scrollFrame:SetPoint("TOPLEFT", 0, 0)
@@ -5255,7 +5255,7 @@ local function CreateVolumeTab()
     timeout:SetNumeric(false)
     timeout:SetMaxLetters(12)
     timeout:SetScript("OnEnterPressed", function(self)
-        if Wild.SetSetting("volumeControl.autoHideDelay", tonumber(self:GetText()), "native") then
+        if Wild.SetSetting("volumeControl.autoHideDelay", tonumber(self:GetText()), "settings") then
             self:ClearFocus()
         end
     end)
@@ -5452,7 +5452,7 @@ local function CreateContainerListTab()
     add:SetSize(150, 24)
     add:SetPoint("TOPLEFT", description, "BOTTOMLEFT", 0, -12)
     add:SetText("Add by Item ID")
-    add:SetScript("OnClick", function() StaticPopup_Show("WILD_CONTAINER_ID") end)
+    add:SetScript("OnClick", function() Wild.PromptForContainerID() end)
     local empty = sc:CreateFontString(nil, "ARTWORK", "GameFontHighlightSmall")
     empty:SetPoint("TOPLEFT", add, "BOTTOMLEFT", 0, -16)
     empty:SetText("No containers saved. Found containers are added automatically, even when auto-open is off.")

@@ -1,4 +1,4 @@
--- Run from the repository root with Lua 5.1: lua tests\NativeSettingsTest.lua
+-- Run from the repository root with Lua 5.1: lua tests\SettingsWindowTest.lua
 local MenuTestHelpers = dofile("tests\\MenuTestHelpers.lua")
 
 local function Equal(actual, expected, message)
@@ -22,8 +22,7 @@ end
 
 local function NewEnvironment(saved, noFilterEnum, mode)
     local state = {
-        frames = {}, categories = {}, settings = {}, layouts = {}, messages = {},
-        updates = {}, creates = {}, refreshes = {}, valueCallbacks = {}, opens = 0,
+        frames = {}, messages = {}, creates = {},
         speedUpdates = 0, circleUpdates = 0, castUpdates = 0, soireeUpdates = 0, volumeUpdates = 0, combat = false,
     }
     local env = setmetatable({
@@ -31,7 +30,6 @@ local function NewEnvironment(saved, noFilterEnum, mode)
         WOW_PROJECT_MAINLINE = 1, WOW_PROJECT_CAMELOT = 18,
         WildDB = saved,
         SlashCmdList = {},
-        StaticPopupDialogs = {},
         UISpecialFrames = {},
         tinsert = table.insert,
         tremove = table.remove,
@@ -57,7 +55,6 @@ local function NewEnvironment(saved, noFilterEnum, mode)
         } },
         NONE_KEY = "None", ALT_KEY = "Alt", CTRL_KEY = "Ctrl", SHIFT_KEY = "Shift",
         ACCEPT = "Accept", CANCEL = "Cancel", DEFAULTS = "Defaults",
-        MinimalSliderWithSteppersMixin = { Label = { Right = 1 } },
         GetBindingText = function(key) return key end,
         GetTime = function() return 1 end,
         UnitName = function() return "Test" end,
@@ -94,6 +91,18 @@ local function NewEnvironment(saved, noFilterEnum, mode)
     function methods:GetParent() return self.parent end
     function methods:GetName() return self.name end
     function methods:GetFrameLevel() return 100 end
+    function methods:SetFont(path)
+        if state.fontUnavailable then error("Font asset is unavailable") end
+        self.fontPath = path
+        return true
+    end
+    function methods:SetFontString(label) self.fontString = label end
+    function methods:SetScale(value) self.scale = value end
+    function methods:GetScale() return self.scale or 1 end
+    function methods:SetMovable(value) self.movable = value end
+    function methods:SetClampedToScreen(value) self.clamped = value end
+    function methods:EnableMouse(value) self.mouse = value end
+    function methods:EnableKeyboard(value) self.keyboard = value end
     function methods:SetSize(width, height) self.width, self.height = width, height end
     function methods:SetWidth(width) self.width = width end
     function methods:SetHeight(height) self.height = height end
@@ -108,6 +117,11 @@ local function NewEnvironment(saved, noFilterEnum, mode)
     function methods:ClearAllPoints() self.point = nil end
     function methods:SetAllPoints(parent) self.allPoints = parent end
     function methods:SetScrollChild(child) self.scrollChild = child; child:SetParent(self) end
+    function methods:GetVerticalScroll() return self.scrollY or 0 end
+    function methods:SetVerticalScroll(value) self.scrollY = value end
+    function methods:GetVerticalScrollRange()
+        return math.max(0, self.scrollChild:GetHeight() - self:GetHeight())
+    end
     function methods:SetMinMaxValues(minimum, maximum) self.minimum, self.maximum = minimum, maximum end
     function methods:SetValue(value)
         if self.minimum then value = math.max(self.minimum, math.min(self.maximum, value)) end
@@ -119,6 +133,7 @@ local function NewEnvironment(saved, noFilterEnum, mode)
     function methods:GetValue() return self.value end
     function methods:SetText(text)
         self.text = text
+        if self.fontString then self.fontString:SetText(text) end
         if self.scripts.OnTextChanged then self.scripts.OnTextChanged(self, false) end
     end
     function methods:GetText() return self.text or "" end
@@ -130,15 +145,21 @@ local function NewEnvironment(saved, noFilterEnum, mode)
     function methods:HasText() return self:GetText() ~= "" end
     function methods:SetChecked(value) self.checked = value end
     function methods:GetChecked() return self.checked end
+    local function SignalVisibility(frame, event)
+        if frame.scripts[event] then frame.scripts[event](frame) end
+        for _, child in ipairs({ frame:GetChildren() }) do
+            if child:IsShown() then SignalVisibility(child, event) end
+        end
+    end
     function methods:Show()
-        local changed = not self.shown
+        local visible = self:IsVisible()
         self.shown = true
-        if changed and self.scripts.OnShow then self.scripts.OnShow(self) end
+        if not visible and self:IsVisible() then SignalVisibility(self, "OnShow") end
     end
     function methods:Hide()
-        local changed = self.shown
+        local visible = self:IsVisible()
         self.shown = false
-        if changed and self.scripts.OnHide then self.scripts.OnHide(self) end
+        if visible then SignalVisibility(self, "OnHide") end
         local owner = state.contextOwner
         while owner do
             if owner == self then state.contextMenu.open = false; break end
@@ -152,7 +173,9 @@ local function NewEnvironment(saved, noFilterEnum, mode)
     function methods:Disable() self.enabled = false end
     function methods:SetEnabled(enabled) self.enabled = enabled end
     function methods:IsEnabled() return self.enabled ~= false end
-    function methods:Click(button) if self.scripts.OnClick then self.scripts.OnClick(self, button or "LeftButton") end end
+    function methods:Click(button)
+        if self:IsEnabled() and self.scripts.OnClick then self.scripts.OnClick(self, button or "LeftButton") end
+    end
     function methods:SetFocus()
         if state.focus == self then return end
         if state.focus then state.focus:ClearFocus() end
@@ -174,10 +197,9 @@ local function NewEnvironment(saved, noFilterEnum, mode)
     function methods:StopMovingOrSizing() self.moving = false end
     for _, name in ipairs({
         "SetAutoFocus", "SetNumeric", "SetMaxLetters", "SetFontObject", "SetJustifyH",
-        "SetJustifyV", "SetTextColor", "SetFrameStrata", "SetFrameLevel", "EnableKeyboard",
-        "EnableMouse", "SetClampedToScreen", "SetMovable", "SetResizable", "SetResizeBounds",
-        "SetBackdrop", "SetBackdropColor", "SetBackdropBorderColor", "SetScale", "SetWordWrap",
-        "SetDontSavePosition", "RegisterForClicks",
+        "SetJustifyV", "SetTextColor", "SetFrameStrata", "SetFrameLevel",
+        "SetResizable", "SetResizeBounds", "SetBackdrop", "SetBackdropColor", "SetBackdropBorderColor", "SetWordWrap",
+        "SetDontSavePosition", "RegisterForClicks", "SetHitRectInsets", "SetToplevel", "Raise", "UpdateScrollChildRect",
         "SetValueStep", "SetObeyStepOnDrag", "SetColorTexture", "SetTextInsets",
         "SetMultiLine", "SetNormalTexture", "SetHighlightTexture", "SetPushedTexture",
         "SetClipsChildren", "HighlightText", "SetNonSpaceWrap",
@@ -216,11 +238,15 @@ local function NewEnvironment(saved, noFilterEnum, mode)
         return frame
     end
     env.UIParent = env.CreateFrame("Frame")
+    env.UIParent:SetSize(1400, 800)
+    state.uiParent = env.UIParent
     env.GetCurrentKeyBoardFocus = function() return state.focus end
     env.IsControlKeyDown = function() return false end
     env.IsAltKeyDown = function() return false end
     env.IsShiftKeyDown = function() return false end
     MenuTestHelpers.Install(env, methods, state)
+    function methods:IsMenuOpen() return self.menuDescription and self.menuDescription.open end
+    function methods:CloseMenu() self.menuDescription.open = false end
     env.hooksecurefunc = function(object, name, callback)
         if type(object) == "string" then
             callback = name
@@ -236,174 +262,21 @@ local function NewEnvironment(saved, noFilterEnum, mode)
         end
     end
 
-    env.EventRegistry = { callbacks = {} }
-    function env.EventRegistry:RegisterCallback(event, callback, owner)
-        local callbacks = self.callbacks[event] or {}
-        self.callbacks[event] = callbacks
-        callbacks[#callbacks + 1] = { callback = callback, owner = owner }
-    end
-    function env.EventRegistry:TriggerEvent(event, ...)
-        for _, entry in ipairs(self.callbacks[event] or {}) do entry.callback(entry.owner, ...) end
-    end
-    local function Initializer(data)
-        local initializer = { data = data, tags = {}, predicates = {} }
-        function initializer:GetData() return self.data end
-        function initializer:InitFrame(frame) frame:Init(self) end
-        function initializer:Resetter(frame) frame:Release() end
-        function initializer:AddSearchTags(...) for _, tag in ipairs({ ... }) do self.tags[#self.tags + 1] = tag end end
-        function initializer:AddModifyPredicate(predicate) self.predicates[#self.predicates + 1] = predicate end
-        function initializer:AddShownPredicate(predicate) self.predicates[#self.predicates + 1] = predicate end
-        function initializer:SetParentInitializer(parent, predicate)
-            self.parent = parent
-            if predicate then self:AddModifyPredicate(predicate) end
-        end
-        function initializer:EvaluateModifyPredicates()
-            for _, predicate in ipairs(self.predicates) do
-                if not predicate() then return false end
-            end
-            return true
-        end
-        return initializer
-    end
-    env.Settings = {
-        VarType = { Boolean = "boolean", Number = "number", String = "string" },
-        CommitFlag = { None = 0 },
-    }
-    local function Category(parent, name, frame)
-        local category = { name = name, parent = parent, ID = #state.categories + 1, subcategories = {} }
-        function category:GetID() return self.ID end
-        function category:GetName() return self.name end
-        function category:GetParentCategory() return self.parent end
-        function category:GetSubcategories() return self.subcategories end
-        function category:SetShouldSortAlphabetically() end
-        local layout = { frame = frame, initializers = {} }
-        function layout:AddInitializer(initializer)
-            self.initializers[#self.initializers + 1] = initializer
-            return initializer
-        end
-        function layout:AddAnchorPoint() end
-        function layout:GetInitializers() return self.initializers end
-        function layout:IsVerticalLayout() return not self.frame end
-        category.layout = layout
-        if parent then parent.subcategories[#parent.subcategories + 1] = category end
-        state.categories[#state.categories + 1] = category
-        state.layouts[name] = layout
-        return category, layout
-    end
-    env.Settings.RegisterVerticalLayoutCategory = function(name) return Category(nil, name) end
-    env.Settings.RegisterVerticalLayoutSubcategory = function(parent, name) return Category(parent, name) end
-    env.Settings.RegisterCanvasLayoutSubcategory = function(parent, frame, name) return Category(parent, name, frame) end
-    env.Settings.RegisterAddOnCategory = function(category)
-        assert(not state.root, "Root category registered twice")
-        state.root = category
-    end
-    env.Settings.RegisterProxySetting = function(category, variable, kind, name, default, getter, setter)
-        assert(not state.settings[variable], "Duplicate setting " .. variable)
-        local value = getter()
-        Equal(type(value), kind, "Getter type for " .. variable)
-        local defaultValue = default
-        if type(default) == "function" then defaultValue = default() end
-        Equal(type(defaultValue), kind, "Default type for " .. variable)
-        local setting = { variable = variable, category = category, name = name, getter = getter, setter = setter, default = default }
-        function setting:GetValue() return self.getter() end
-        function setting:GetDefaultValue()
-            if type(self.default) == "function" then return self.default() end
-            return self.default
-        end
-        function setting:TriggerValueChanged(value)
-            for _, callback in ipairs(state.valueCallbacks[self.variable] or {}) do callback(self, value) end
-        end
-        function setting:SetValue(value)
-            if self.locked then return end
-            if self:GetValue() ~= value then
-                Equal(type(value), kind)
-                self.locked = true
-                self.setter(value)
-                self.locked = false
-            end
-            self:TriggerValueChanged(value)
-        end
-        function setting:NotifyUpdate() self:TriggerValueChanged(self:GetValue()) end
-        function setting:SetValueToDefault() self:SetValue(self:GetDefaultValue()) end
-        function setting:GetVariable() return self.variable end
-        function setting:GetName() return self.name end
-        state.settings[variable] = setting
-        return setting
-    end
-    env.Settings.NotifyUpdate = function(variable)
-        state.updates[#state.updates + 1] = variable
-        local setting = state.settings[variable]
-        if setting then setting:NotifyUpdate() end
-    end
-    env.Settings.CreateSliderOptions = function(minimum, maximum, step)
-        local options = { minValue = minimum, maxValue = maximum, step = step, formatters = {} }
-        function options:SetLabelFormatter(label, formatter) self.formatters[label] = formatter end
-        return options
-    end
-    env.Settings.CreateControlTextContainer = function()
-        local container = { data = {} }
-        function container:Add(value, label, tooltip)
-            self.data[#self.data + 1] = { value = value, label = label, tooltip = tooltip }
-        end
-        function container:GetData() return self.data end
-        return container
-    end
-    for _, name in ipairs({ "Checkbox", "Slider", "Dropdown", "ColorSwatch" }) do
-        local controlName = name
-        env.Settings["Create" .. name] = function(category, setting, options, tooltip)
-            local initializer = Initializer({ kind = controlName, setting = setting, options = options, tooltip = tooltip })
-            category.layout:AddInitializer(initializer)
-            return initializer
-        end
-    end
-    env.CreateSettingsListSectionHeaderInitializer = function(name, tooltip)
-        return Initializer({ name = name, tooltip = tooltip, kind = "Header" })
-    end
-    env.CreateSettingsButtonInitializer = function(name, text, callback, tooltip)
-        return Initializer({ name = name, buttonText = text, buttonClick = callback, tooltip = tooltip, kind = "Button" })
-    end
+    env.Settings = setmetatable({}, { __index = function(_, key)
+        error("Wild must not use Blizzard Settings." .. key)
+    end })
     env.SettingsPanel = env.CreateFrame("Frame")
     env.SettingsPanel:Hide()
-    env.SettingsPanel.SearchBox = env.CreateFrame("EditBox", nil, env.SettingsPanel)
-    function env.SettingsPanel:GetCurrentCategory() return state.selected end
-    function env.SettingsPanel:GetCurrentLayout() return state.searchLayout or (state.selected and state.selected.layout) end
-    function env.SettingsPanel:SelectCategory(category)
-        if state.selected and state.selected.layout.frame then state.selected.layout.frame:Hide() end
-        state.selected = category
-        if category.layout.frame then category.layout.frame:Show() end
-        env.EventRegistry:TriggerEvent("Settings.CategoryChanged", category)
-    end
-    function env.SettingsPanel:Close() self:Hide(); env.EventRegistry:TriggerEvent("SettingsPanel.OnHide") end
-    env.Settings.OpenToCategory = function(id)
-        state.opens = state.opens + 1
-        state.pending = nil
-        env.SettingsPanel:Show()
-        for _, category in ipairs(state.categories) do
-            if category.ID == id then env.SettingsPanel:SelectCategory(category); return end
-        end
-        error("Unknown category ID")
-    end
-    env.StaticPopup_Show = function(which, _, _, data)
-        local popup = env.CreateFrame("Frame")
-        popup.data, popup.which = data, which
-        popup.editBox = env.CreateFrame("EditBox", nil, popup)
-        function popup:GetEditBox() return self.editBox end
-        state.popup = popup
-        local definition = assert(env.StaticPopupDialogs[which])
-        if definition.OnShow then definition.OnShow(popup, data) end
-        return popup
-    end
-    env.CreateColor = function(r, g, b, a)
-        return { GenerateHexColor = function()
-            return string.format("%02x%02x%02x%02x", math.floor(a * 255 + 0.5),
-                math.floor(r * 255 + 0.5), math.floor(g * 255 + 0.5), math.floor(b * 255 + 0.5))
-        end }
-    end
-    env.CreateColorFromHexString = function(value)
-        local r, g, b = tonumber(value:sub(3, 4), 16) / 255, tonumber(value:sub(5, 6), 16) / 255,
-            tonumber(value:sub(7, 8), 16) / 255
-        return { GetRGB = function() return r, g, b end }
-    end
+    env.SettingsPanel.PendingInput = env.CreateFrame("EditBox", nil, env.SettingsPanel)
+    env.StaticPopup_Show = function(which) error("Unexpected static popup: " .. which) end
+    env.GameTooltip = {
+        IsOwned = function(self, owner) return self.owner == owner end,
+        SetOwner = function(self, owner) self.owner = owner end,
+        SetText = function(self, text) self.text = text end,
+        AddLine = function(self, line) self.line = line end,
+        Show = function() end,
+        Hide = function(self) self.owner = nil end,
+    }
     local Wild = {}
     local function Load(path) setfenv(assert(loadfile(path)), env)("Wild", Wild) end
     local function Fire(event, ...)
@@ -422,12 +295,11 @@ local function NewEnvironment(saved, noFilterEnum, mode)
     Wild.UpdateVolumeControl = function() state.volumeUpdates = state.volumeUpdates + 1 end
     Wild.ShowSoireeAdvisor = function() state.soireeShows = (state.soireeShows or 0) + 1 end
     Wild.UpdateDialogKey = function() end
-    Wild.CreateSettingsCanvas = function(name, namespace)
+    Load("Settings.lua")
+    local CreateCanvas = Wild.CreateSettingsCanvas
+    Wild.CreateSettingsCanvas = function(name, ...)
         state.creates[name] = (state.creates[name] or 0) + 1
-        Equal(namespace, "Native")
-        local panel = env.CreateFrame("Frame")
-        panel.OnRefresh = function() state.refreshes[name] = (state.refreshes[name] or 0) + 1 end
-        return panel
+        return CreateCanvas(name, ...)
     end
     Wild.TOOLTIP_LINES = { { key = "itemID", label = "Item ID" }, { key = "itemType", label = "Item Type" } }
     Wild.TOOLTIP_VISIBILITY_MODES = {
@@ -437,76 +309,9 @@ local function NewEnvironment(saved, noFilterEnum, mode)
     }
     Load("Containers.lua")
     Load("SlashCommands.lua")
-    Load("NativeSettings.lua")
-    Fire("ADDON_LOADED", "Wild")
-    local function Setting(key)
-        return assert(state.settings["WILD_" .. key:gsub("[^%w]", "_")], "Missing setting " .. key)
-    end
-    function state.ShowSlider(key, control)
-        local setting = type(key) == "table" and key or Setting(key)
-        local initializer
-        for _, entry in ipairs(setting.category.layout.initializers) do
-            if entry.data.kind == "Slider" and entry.data.setting == setting then initializer = entry; break end
-        end
-        assert(initializer, "Missing native slider " .. tostring(key))
-        if not control then
-            control = env.CreateFrame("Frame")
-            local sliderWithSteppers = env.CreateFrame("Frame", nil, control)
-            control.SliderWithSteppers = sliderWithSteppers
-            control.slider = env.CreateFrame("Slider", nil, sliderWithSteppers)
-            sliderWithSteppers.Slider = control.slider
-            sliderWithSteppers.RightText = sliderWithSteppers:CreateFontString()
-            function sliderWithSteppers:FormatValue(value)
-                control.label = value
-                self.RightText:SetText(self.formatter(value))
-                self.RightText:Show()
-            end
-            function sliderWithSteppers:SetEnabled(enabled)
-                self.sliderEnabled = enabled
-                self.Slider:SetEnabled(enabled)
-            end
-            function sliderWithSteppers:IsSliderEnabled() return self.sliderEnabled ~= false end
-            function control:Init(entry)
-                self.initializer, self.setting = entry, entry.data.setting
-                local options = entry.data.options
-                sliderWithSteppers.formatter = options.formatters[env.MinimalSliderWithSteppersMixin.Label.Right]
-                self.slider:SetMinMaxValues(options.minValue, options.maxValue)
-                self.slider:SetValue(self.setting:GetValue())
-                sliderWithSteppers:FormatValue(self.setting:GetValue())
-                sliderWithSteppers:SetEnabled(entry:EvaluateModifyPredicates())
-                self.slider:SetScript("OnValueChanged", function(_, value)
-                    sliderWithSteppers:FormatValue(value)
-                    self.setting:SetValue(value)
-                end)
-                local callbacks = state.valueCallbacks[self.setting:GetVariable()] or {}
-                state.valueCallbacks[self.setting:GetVariable()] = callbacks
-                self.valueCallback = function(_, value)
-                    self.slider:SetValue(value)
-                    if self.initializer.reinitializeOnValueChanged then
-                        sliderWithSteppers:FormatValue(self.setting:GetValue())
-                    end
-                end
-                callbacks[#callbacks + 1] = self.valueCallback
-            end
-            function control:Release()
-                local callbacks = state.valueCallbacks[self.setting:GetVariable()]
-                for index, callback in ipairs(callbacks) do
-                    if callback == self.valueCallback then table.remove(callbacks, index); break end
-                end
-                self.slider:SetScript("OnValueChanged", nil)
-                sliderWithSteppers.RightText:Hide()
-                self.setting = nil
-            end
-        end
-        initializer:InitFrame(control)
-        control:Show()
-        return control
-    end
-    function state.ReleaseSlider(control)
-        control.initializer:Resetter(control)
-        control:Hide()
-    end
-    return Wild, state, env, Setting, Fire, Load
+    Load("SettingsWindow.lua")
+    state.wild = Wild
+    return Wild, state, env, Fire, Load
 end
 
 local function FindChild(state, panel, predicate)
@@ -595,8 +400,66 @@ local function HasRegionText(frame, text)
     return false
 end
 
+local function Window(state)
+    return FindChild(state, state.uiParent, function(frame)
+        return frame.movable and frame.clamped and FindChild(state, frame, function(child)
+            return child.dragButton == "LeftButton" and HasRegionText(child, "Wild")
+        end)
+    end)
+end
+
+local function Open(state, page)
+    assert(state.wild.OpenSettings(page), "Could not open settings: " .. tostring(page))
+    return assert(Window(state))
+end
+
+local function VisibleText(state, text)
+    return FindChild(state, assert(Window(state)), function(frame)
+        return frame:IsVisible() and frame.kind == "Frame" and HasRegionText(frame, text)
+    end)
+end
+
+local function FindButton(state, text)
+    return FindChild(state, assert(Window(state)), function(frame)
+        return frame:IsVisible() and frame.kind == "Button" and frame:GetText() == text
+    end)
+end
+
+local function Button(state, text)
+    return assert(FindButton(state, text), "Missing button " .. text)
+end
+
+local function Checkbox(state, label)
+    return FindChild(state, assert(Window(state)), function(frame)
+        return frame:IsVisible() and frame.kind == "CheckButton" and frame.Text:GetText() == label
+    end)
+end
+
+local function SetChecked(checkbox, checked)
+    assert(checkbox, "Missing checkbox")
+    checkbox:SetChecked(checked)
+    checkbox:Click()
+    Equal(checkbox:GetChecked(), checked)
+end
+
+local function RowControl(state, label, kind)
+    return assert(FindChild(state, assert(Window(state)), function(frame)
+        return frame:IsVisible() and frame.kind == kind and HasRegionText(frame:GetParent(), label)
+    end), "Missing " .. kind .. " for " .. label)
+end
+
+local function Number(state, label)
+    return RowControl(state, label, "Slider"), RowControl(state, label, "EditBox")
+end
+
+local function Enter(input, text)
+    input:SetFocus()
+    input:SetText(tostring(text))
+    input:GetScript("OnEnterPressed")(input)
+end
+
 local function NewColdItemSearch(mode, count, recordedNames)
-    local Wild, state, env, _, Fire, Load = NewEnvironment(nil, nil, mode)
+    local Wild, state, env, Fire, Load = NewEnvironment(nil, nil, mode)
     env.Enum.BagIndex = {}
     env.GameTooltip = { IsOwned = function() return false end }
     env.time = function() return 100 end
@@ -644,31 +507,112 @@ local function NewColdItemSearch(mode, count, recordedNames)
 end
 
 local tests = {
+    { "Wild settings open, move, and close without touching the game settings panel", function()
+        local Wild, state, env = NewEnvironment({ speed = { enabled = true } })
+        local saved = Copy(Wild.db)
+        env.SettingsPanel:Show()
+        local otherInput = env.SettingsPanel.PendingInput
+        otherInput:SetText("unapplied game setting")
+        otherInput:SetFocus()
+        env.SlashCmdList.WILD("native speed")
+        local window = assert(FindChild(state, env.UIParent, function(frame)
+            return frame.movable and frame:IsVisible()
+        end), "The legacy shortcut must open Wild's own window")
+        Equal(window:GetParent(), env.UIParent)
+        Equal(window.clamped, true)
+        Equal(Wild.settingsVisible, true)
+        Equal(otherInput:HasFocus(), true, "Opening Wild does not clear focus outside its window")
+        Equal(window.allPoints, nil, "The window does not cover UIParent")
+        Equal(window.keyboard, nil, "The window does not intercept key presses")
+        local speed = assert(Checkbox(state, "Show speed indicator"))
+        Equal(speed:GetChecked(), true)
+        local header = assert(FindChild(state, window, function(frame)
+            return frame.dragButton == "LeftButton" and frame:IsVisible()
+        end))
+        header.scripts.OnDragStart(header)
+        Equal(window.moving, true)
+        window:SetPoint("TOPLEFT", env.UIParent, "TOPLEFT", 30, -60)
+        header.scripts.OnDragStop(header)
+        Equal(window.moving, false)
+        local close = assert(FindChild(state, window, function(frame)
+            return frame.kind == "Button" and frame:GetText() == "Close" and frame:IsVisible()
+        end))
+        header.scripts.OnDragStart(header)
+        close:Click()
+        Equal(window.moving, false, "Closing during a drag releases the window")
+        Equal(window:IsShown(), false)
+        Equal(Wild.settingsVisible, false)
+        Equal(env.SettingsPanel:IsShown(), true)
+        Equal(otherInput:GetText(), "unapplied game setting")
+        Equal(otherInput:HasFocus(), true)
+        Equal(Open(state, "Speed"), window)
+        Equal(select(4, window:GetPoint()), 30)
+        Same(Wild.db, saved)
+    end },
+    { "navigation retains the active page on a failed deep link and fits a small game view", function()
+        local Wild, state, env, Fire = NewEnvironment(nil, nil, "forever")
+        state.fontUnavailable = true
+        env.UIParent:SetSize(1280, 650)
+        env.SlashCmdList.WILD("")
+        local window = assert(FindChild(state, env.UIParent, function(frame)
+            return frame.movable and frame:IsVisible()
+        end), "The main slash command must open Wild's own window")
+        local events = assert(FindChild(state, window, function(frame)
+            return frame.kind == "Button" and frame:GetText() == "Events" and frame:IsVisible()
+        end))
+        events:Click()
+        local darkmoon = assert(FindChild(state, window, function(frame)
+            return frame.kind == "Button" and frame:GetText() == "Configure Darkmoon Faire" and frame:IsVisible()
+        end))
+        darkmoon:Click()
+        local function ShoppingList()
+            return FindChild(state, window, function(frame)
+                return frame.kind == "Button" and frame:GetText() == "Show Shopping List Now" and frame:IsVisible()
+            end)
+        end
+        assert(ShoppingList())
+        assert(VisibleText(state, "About this page"), "Wide layouts show the help card")
+        assert(events:GetParent():GetParent():GetVerticalScroll() > 0, "A deep page is brought into the navigation view")
+        Equal(Wild.OpenNativeSettings("Soiree"), false)
+        assert(ShoppingList(), "An unavailable page must not replace the current page")
+        env.UIParent:SetSize(620, 390)
+        Fire("DISPLAY_SIZE_CHANGED")
+        assert(window:GetWidth() * window:GetScale() < env.UIParent:GetWidth())
+        assert(window:GetHeight() * window:GetScale() < env.UIParent:GetHeight())
+        assert(ShoppingList(), "The page remains available after changing display size")
+        Equal(VisibleText(state, "About this page"), nil)
+        assert(VisibleText(state, "Open the shopping list at any time. Automatic display is optional."))
+    end },
     { "help opens the same alphabetical command catalog in both clients without changing settings", function()
         for _, mode in ipairs({ "retail", "forever" }) do
             local Wild, state, env = NewEnvironment({ speed = { enabled = true } }, nil, mode)
             env.SlashCmdList.WILD("")
-            Equal(state.selected:GetName(), "Wild")
-            state.pending = "unapplied game setting"
+            assert(Checkbox(state, "Include reagent bag"))
+            local window = assert(Window(state))
             local saved = Copy(Wild.db)
             env.SlashCmdList.WILD("help")
-            Equal(state.selected:GetName(), "Commands")
-            Equal(state.selected:GetParentCategory(), state.root)
-            Equal(state.opens, 1)
-            Equal(state.pending, "unapplied game setting")
-            local page = assert(state.layouts.Commands.frame)
-            local scroll = assert(FindChild(state, page, function(frame) return frame.kind == "ScrollFrame" end))
+            assert(VisibleText(state, "Commands"))
+            Equal(env.SettingsPanel:IsShown(), false)
             local rows, commandNames, previous = {}, {}
-            for _, row in ipairs({ scroll.scrollChild:GetChildren() }) do
-                local label = assert(row:GetRegions())
-                local syntax, description = label:GetText():match("^(.-)\n(.+)$")
-                syntax = assert(syntax):gsub("^|c%x%x%x%x%x%x%x%x", ""):gsub("|r$", ""):gsub("||", "|")
-                assert(description and description ~= "", syntax .. " needs a description")
-                assert(not previous or previous < syntax, syntax .. " is duplicated or out of order")
-                rows[syntax] = row
-                local name = syntax:match("^/wild (%l+)")
-                if name then commandNames[name] = true end
-                previous = syntax
+            local first = assert(FindChild(state, window, function(frame)
+                for _, region in ipairs({ frame:GetRegions() }) do
+                    if frame:IsVisible() and frame.kind == "Button" and region.kind == "FontString" and
+                       region:GetText():match("^|c%x%x%x%x%x%x%x%x/") then return true end
+                end
+            end), "The catalog contains no command rows")
+            for _, row in ipairs({ first:GetParent():GetChildren() }) do
+                for _, label in ipairs({ row:GetRegions() }) do
+                    local syntax, description = label:GetText():match("^|c%x%x%x%x%x%x%x%x(/.-)|r\n(.+)$")
+                    if syntax then
+                        syntax = syntax:gsub("||", "|")
+                        assert(description ~= "", syntax .. " needs a description")
+                        assert(not previous or previous < syntax, syntax .. " is duplicated or out of order")
+                        rows[syntax] = row
+                        local name = syntax:match("^/wild (%l+)")
+                        if name then commandNames[name] = true end
+                        previous = syntax
+                    end
+                end
             end
             for _, syntax in ipairs({
                 "/wbar", "/wild", "/wild help", "/wild bank warband on|off", "/wild casts unlock",
@@ -683,7 +627,7 @@ local tests = {
                 assert(commandNames[feature], "Missing feature command: " .. feature)
             end
             env.SlashCmdList.WILD("native commands")
-            Equal(state.selected.layout.frame, page)
+            Equal(Window(state), window)
             local toggles = 0
             Wild.ToggleDungeonBar = function() toggles = toggles + 1 end
             env.SlashCmdList.WILDDUNGEONBAR("")
@@ -691,72 +635,60 @@ local tests = {
             Wild.OpenNativeSettings("Commands")
             local messageCount = #state.messages
             rows["/wild inbox delete [all|selected]"]:Click()
-            Equal(state.popup.editBox:GetText(), "/wild inbox delete [all|selected]")
-            Equal(state.popup.editBox:HasFocus(), true)
+            local input = assert(env.GetCurrentKeyBoardFocus())
+            Equal(input:GetText(), "/wild inbox delete [all|selected]")
+            assert(FindChild(state, window, function(frame) return frame == input end))
             rows["/wild reset"]:Click()
-            Equal(state.popup.editBox:GetText(), "/wild reset")
+            Equal(input:GetText(), "/wild reset")
             Equal(#state.messages, messageCount, "Selecting syntax does not report a clipboard copy")
+            Button(state, "Speed"):Click()
+            Equal(input:HasFocus(), false)
+            Equal(input:IsVisible(), false)
             Same(Wild.db, saved)
-            Equal(state.pending, "unapplied game setting")
         end
     end },
     { "command icons and command hints are absent from configuration controls", function()
-        local Wild, state, _, _, _, Load = NewEnvironment()
-        for _, layout in pairs(state.layouts) do
-            for _, initializer in ipairs(layout.initializers) do
-                assert(initializer.data.buttonText ~= "/", "Use the Commands page instead of a command icon")
-                local tooltip = initializer.data.tooltip
-                if type(tooltip) == "string" then
-                    assert(not tooltip:find("/wild", 1, true), "Keep command syntax in the Commands page")
-                end
-            end
-        end
-        Load("Settings.lua")
+        local Wild, state, env = NewEnvironment()
+        Open(state, "Volume")
+        Equal(FindButton(state, "/"), nil)
+        local _, input = Number(state, "Auto-hide timeout (seconds)")
+        input:GetScript("OnEnter")(input)
+        assert(env.GameTooltip.line:find("seconds", 1, true))
+        assert(not env.GameTooltip.line:find("/wild", 1, true), "Keep command syntax in the Commands page")
         local volume = Wild.CreateSettingsCanvas("Volume")
         Equal(FindChild(state, volume, function(frame) return frame.kind == "Button" and frame:GetText() == "/" end), nil)
     end },
-    { "registers both native list and lazy canvas pages once without changing saved values", function()
-        local Wild, state, _, _, Fire = NewEnvironment({ speed = { enabled = false } })
-        Equal(state.root.name, "Wild")
-        Equal(#state.categories, 30)
-        for _, page in ipairs({
-            "LFG", "Center Circle", "Speed", "Cast History", "Advanced", "Loot", "Dialog Key",
-            "Events", "Darkmoon Faire", "Saltheril's Soiree", "Containers", "Item Search",
-        }) do
-            Equal(state.layouts[page].frame, nil, page .. " uses standard controls")
-        end
-        for _, page in ipairs({ "Intent Rules", "Actors", "Character", "Dungeon Bar", "Auto-Reply", "Container List", "Error Text" }) do
-            assert(state.layouts[page].frame, page .. " is an independent canvas")
-            Equal(state.creates[page], nil)
-        end
+    { "Retail navigation lists every page without creating the editors or changing saved choices", function()
+        local Wild, state = NewEnvironment({ speed = { enabled = false } })
         local saved = Copy(Wild.db)
-        Fire("ADDON_LOADED", "Wild")
+        Open(state)
+        for _, page in ipairs({
+            "Wild", "Commands", "LFG", "Center Circle", "Speed", "Cast History", "Advanced", "Loot", "Dialog Key",
+            "Events", "Darkmoon Faire", "Saltheril's Soiree", "Containers", "Item Search", "Auction House",
+            "Crafting Orders", "Mail", "Quests", "Gossip", "Tooltips", "Delve", "Volume", "Durability",
+            "Intent Rules", "Actors", "Character", "Dungeon Bar", "Auto-Reply", "Container List", "Error Text",
+        }) do
+            assert(Button(state, page))
+        end
+        Equal(next(state.creates), nil)
         Same(Wild.db, saved)
-        Equal(#state.categories, 30)
         Equal(state.speedUpdates, 0)
         Equal(state.circleUpdates, 0)
     end },
-    { "registration waits for saved variables even if the addon event arrives before Core initialization", function()
-        local Wild, state, _, _, _, Load = NewEnvironment()
+    { "opening settings is deferred until saved variables are available", function()
+        local Wild, state = NewEnvironment()
         local saved = Wild.db
         Wild.db = nil
-        local originalCount = #state.categories
-        Load("NativeSettings.lua")
-        local loader = state.frames[#state.frames]
-        loader.scripts.OnEvent(loader, "ADDON_LOADED", "Wild")
-        Equal(#state.categories, originalCount)
-        Equal(loader.events.PLAYER_LOGIN, true)
+        Equal(Wild.OpenSettings(), false)
+        Equal(Window(state), nil)
         Wild.db = saved
-        state.root = nil
-        state.settings = {}
-        loader.scripts.OnEvent(loader, "PLAYER_LOGIN")
-        Equal(#state.categories, originalCount + 30)
-        Equal(loader.events.PLAYER_LOGIN, nil)
+        Open(state)
+        assert(Checkbox(state, "Include reagent bag"))
     end },
     { "item search opens in a separate window, lists all items, and retains hover details when filtered", function()
         for _, mode in ipairs({ "retail", "forever" }) do
             local enabled = mode == "retail"
-            local Wild, state, env, _, Fire, Load = NewEnvironment({ tooltip = { enabled = enabled } }, nil, mode)
+            local Wild, state, env, Fire, Load = NewEnvironment({ tooltip = { enabled = enabled } }, nil, mode)
             env.Enum.BagIndex = {}
             env.Enum.TooltipDataType = { Item = 0 }
             env.time = function() return 100 end
@@ -953,15 +885,17 @@ local tests = {
             end
         end
         for _, mode in ipairs({ "retail", "forever" }) do
-            local Wild, state, env, Setting, _, Load = NewEnvironment(nil, nil, mode)
+            local Wild, state, env, _, Load = NewEnvironment(nil, nil, mode)
             env.GameTooltip = { IsOwned = function() return false end }
             LogInWithItemSearch(state, Load)
             Equal(FindItemSearchLauncher(env, state), nil)
 
-            Setting("itemSearch.showButton"):SetValue(true)
+            Open(state, "Item Search")
+            SetChecked(Checkbox(state, "Show Item Search button"), true)
+            Button(state, "Close"):Click()
             local launcher = assert(FindItemSearchLauncher(env, state))
             launcher:Click("RightButton")
-            Equal(state.selected:GetName(), "Item Search")
+            assert(VisibleText(state, "Item Search"))
             Equal(launcher.dragButton, "LeftButton")
             launcher:GetScript("OnMouseDown")(launcher, "LeftButton")
             launcher:GetScript("OnDragStart")(launcher)
@@ -977,13 +911,13 @@ local tests = {
             launcher:Click("LeftButton")
             Equal(opened, 1, "The next click opens the window")
 
-            Setting("itemSearch.locked"):SetValue(true)
+            SetChecked(Checkbox(state, "Lock button position"), true)
             Equal(launcher.dragButton, nil)
             local saved = Copy(Wild.db)
             env.SlashCmdList.WILD("itemsearch off")
             Equal(FindItemSearchLauncher(env, state), nil)
 
-            local _, restored, client, RestoredSetting, _, Restore = NewEnvironment(saved, nil, mode)
+            local restoredWild, restored, client, _, Restore = NewEnvironment(saved, nil, mode)
             LogInWithItemSearch(restored, Restore)
             local restoredLauncher = assert(FindItemSearchLauncher(client, restored))
             local point, relativeTo, relativePoint, x, y = restoredLauncher:GetPoint()
@@ -994,85 +928,80 @@ local tests = {
             Equal(y, -48)
             Equal(restoredLauncher.dragButton, nil)
             client.SlashCmdList.WILD("itemsearch unlock")
-            Equal(RestoredSetting("itemSearch.locked"):GetValue(), false)
+            Equal(restoredWild.GetSetting("itemSearch.locked"), false)
             Equal(restoredLauncher.dragButton, "LeftButton")
         end
     end },
-    { "native feature controls and slash commands share saved settings and update functions", function()
-        local Wild, state, _, Setting = NewEnvironment()
-        Setting("speed.enabled"):SetValue(true)
+    { "feature controls and slash commands share saved settings and update functions", function()
+        local Wild, state = NewEnvironment()
+        Open(state, "Speed")
+        local speed = Checkbox(state, "Show speed indicator")
+        SetChecked(speed, true)
         Equal(Wild.IsFeatureEnabled("speed"), true)
         Equal(state.speedUpdates, 1)
         Wild.HandleSlashCommand("speed off")
-        Equal(Setting("speed.enabled"):GetValue(), false)
+        Equal(speed:GetChecked(), false)
         Equal(state.speedUpdates, 2)
-        Equal(state.updates[#state.updates], "WILD_speed_enabled")
     end },
     { "the intent bypass key defaults to Shift and shares its value with the slash command", function()
         for _, mode in ipairs({ "retail", "forever" }) do
-            local Wild, state, _, Setting = NewEnvironment(nil, nil, mode)
-            local key = Setting("intentBypassModifier")
-            Equal(key:GetValue(), "SHIFT")
-            key:SetValue("NONE")
+            local Wild, state = NewEnvironment(nil, nil, mode)
+            Open(state)
+            local key = RowControl(state, "Intent rule bypass key", "DropdownButton")
+            Equal(key:GetText(), "Shift")
+            FindMenuEntry(key:GenerateMenu(), "NONE"):Pick()
             Equal(Wild.GetSetting("intentBypassModifier"), "NONE")
             Wild.HandleSlashCommand("intents bypass alt")
-            Equal(key:GetValue(), "ALT")
+            Equal(key:GetText(), "Alt")
             Wild.HandleSlashCommand("intents bypass shift extra")
-            Equal(key:GetValue(), "ALT")
+            Equal(key:GetText(), "Alt")
             Wild.HandleSlashCommand("intents bypass bogus")
-            Equal(key:GetValue(), "ALT")
+            Equal(key:GetText(), "Alt")
             assert(state.messages[#state.messages]:find("Shift, Ctrl, Alt, or None", 1, true))
             Wild.HandleSlashCommand("intents bypass")
             assert(state.messages[#state.messages]:find("ALT", 1, true))
-            key:SetValueToDefault()
-            Equal(key:GetValue(), "SHIFT")
-            local _, _, _, SavedSetting = NewEnvironment({ intentBypassModifier = "NONE" }, nil, mode)
-            Equal(SavedSetting("intentBypassModifier"):GetValue(), "NONE")
+            Button(state, "Defaults"):Click()
+            Equal(key:GetText(), "Shift")
+            local _, restored = NewEnvironment({ intentBypassModifier = "NONE" }, nil, mode)
+            Open(restored)
+            Equal(RowControl(restored, "Intent rule bypass key", "DropdownButton"):GetText(), "None")
         end
     end },
     { "volume timeout controls share precise saved values with slash commands and API changes", function()
-        local Wild, state, _, Setting = NewEnvironment()
-        local timeout = Setting("volumeControl.autoHideDelay")
-        Equal(timeout:GetDefaultValue(), 5)
-        Equal(timeout:GetValue(), 5)
-        timeout:SetValue(2.5)
+        local Wild, state = NewEnvironment()
+        Open(state, "Volume")
+        local slider, input = Number(state, "Auto-hide timeout (seconds)")
+        Equal(input:GetText(), "5")
+        slider:SetValue(2.5)
         Equal(Wild.GetSetting("volumeControl.autoHideDelay"), 2.5)
         Equal(state.volumeUpdates, 1)
-        local control = state.ShowSlider("volumeControl.autoHideDelay")
         Wild.HandleSlashCommand("volume timeout 90.25")
-        Equal(timeout:GetValue(), 90.25)
-        Equal(control.label, 90.25, "Refresh must preserve values above the slider range")
+        Equal(input:GetText(), "90.25", "Refresh must preserve values above the slider range")
         Wild.SetSetting("volumeControl.autoHideDelay", 0)
-        Equal(timeout:GetValue(), 0)
-        timeout:SetValueToDefault()
+        Equal(input:GetText(), "0")
+        Button(state, "Defaults"):Click()
         Equal(Wild.GetSetting("volumeControl.autoHideDelay"), 5)
+        Equal(input:GetText(), "5")
         Equal(Wild.IsFeatureEnabled("volume"), false, "The timeout is editable before enabling volume")
-        Setting("volumeControl.enabled"):SetValue(true)
+        SetChecked(Checkbox(state, "Enable Volume Button"), true)
         Equal(Wild.IsFeatureEnabled("volume"), true)
     end },
-    { "the native volume timeout saves inline fractions and rejects negative input", function()
+    { "the volume timeout saves inline fractions and rejects negative input", function()
         local Wild, state = NewEnvironment()
-        local control = state.ShowSlider("volumeControl.autoHideDelay")
-        local input = assert(FindChild(state, control, function(frame) return frame.kind == "EditBox" end),
-            "The slider value is editable in place")
-        input:SetFocus()
-        input:SetText("90.25")
-        input.scripts.OnEnterPressed(input)
+        Open(state, "Volume")
+        local slider, input = Number(state, "Auto-hide timeout (seconds)")
+        Enter(input, "90.25")
         Equal(Wild.GetSetting("volumeControl.autoHideDelay"), 90.25)
-        Equal(control.slider:GetValue(), 30)
+        Equal(slider:GetValue(), 30)
         Equal(input:GetText(), "90.25")
         Equal(input:HasFocus(), false)
-        Equal(state.popup, nil, "Editing a slider must not open a dialog")
-        input:SetFocus()
-        input:SetText("-1")
-        input.scripts.OnEnterPressed(input)
+        Enter(input, "-1")
         Equal(Wild.GetSetting("volumeControl.autoHideDelay"), 90.25)
         Equal(input:HasFocus(), true)
         assert(state.messages[#state.messages]:find("0 or greater", 1, true))
     end },
     { "the volume canvas edits the same timeout without overwriting focused text on refresh", function()
-        local Wild, state, _, Setting, _, Load = NewEnvironment()
-        Load("Settings.lua")
+        local Wild, state = NewEnvironment()
         local panel = Wild.CreateSettingsCanvas("Volume")
         panel:OnRefresh()
         local input = assert(FindChild(state, panel, function(frame) return frame.kind == "EditBox" end))
@@ -1081,87 +1010,84 @@ local tests = {
         panel:OnRefresh()
         Equal(input:GetText(), "2.75")
         input.scripts.OnEnterPressed(input)
-        Equal(Setting("volumeControl.autoHideDelay"):GetValue(), 2.75)
+        Equal(Wild.GetSetting("volumeControl.autoHideDelay"), 2.75)
         Wild.SetSetting("volumeControl.autoHideDelay", 0)
         panel:OnRefresh()
         Equal(input:GetText(), "0")
     end },
     { "container controls share persistent defaults and independent per-ID choices", function()
-        local Wild, state, _, Setting, _, Load = NewEnvironment()
+        local Wild, state = NewEnvironment()
         assert(Wild.SetContainerAutoOpen(100, false))
         assert(Wild.SetContainerAutoOpen(200, true))
-        Load("Settings.lua")
-        Equal(state.layouts.Containers.frame, nil)
-        Equal(Setting("containers.autoOpenNew"):GetDefaultValue(), false)
-        Setting("containers.autoOpenNew"):SetValue(true)
+        local window = Open(state, "Containers")
+        local discovery = Checkbox(state, "Auto-open newly discovered containers")
+        Equal(discovery:GetChecked(), false)
+        SetChecked(discovery, true)
         Equal(Wild.db.containers.autoOpenNew, true)
-        Wild.OpenNativeSettings("Container List")
-        local panel = state.layouts["Container List"].frame.content
-        local function Checkbox(itemID)
-            return assert(FindChild(state, panel, function(frame)
-                return frame.kind == "CheckButton" and frame.itemID == itemID
+        Button(state, "Edit Container List"):Click()
+        local function Container(itemID)
+            return assert(FindChild(state, window, function(frame)
+                return frame:IsVisible() and frame.kind == "CheckButton" and frame.itemID == itemID
             end))
         end
-        Equal(state.selected:GetParentCategory():GetName(), "Containers")
-        Equal(Checkbox(100):GetChecked(), false)
-        Equal(Checkbox(200):GetChecked(), true)
-        Checkbox(100):SetChecked(true)
-        Checkbox(100):Click()
+        assert(VisibleText(state, "Container List"))
+        Equal(Container(100):GetChecked(), false)
+        Equal(Container(200):GetChecked(), true)
+        SetChecked(Container(100), true)
         Equal(Wild.GetSetting("containers.items.100"), true)
         Wild.HandleSlashCommand("containers 200 off")
-        Equal(Checkbox(200):GetChecked(), false)
+        Equal(Container(200):GetChecked(), false)
         Wild.HandleSlashCommand("containers add 300")
-        Equal(Checkbox(300):GetChecked(), false, "A visible container list includes manually added IDs")
+        Equal(Container(300):GetChecked(), false, "A visible container list includes manually added IDs")
         local saved = Copy(Wild.db)
-        panel:OnRefresh()
+        Wild.NotifySettingsChanged("containers.items")
         Same(Wild.db, saved)
     end },
-    { "the native container ID dialog adds disabled exceptions even when the default opens", function()
+    { "manual container ID entry adds disabled exceptions even when the default opens", function()
         local Wild, state, env = NewEnvironment({ containers = { autoOpenNew = true } })
-        local action
-        for _, initializer in ipairs(state.layouts.Containers.initializers) do
-            if initializer.data.buttonText == "Add by Item ID" then action = initializer.data end
+        for index, page in ipairs({ "Containers", "Container List" }) do
+            Open(state, page)
+            Button(state, "Add by Item ID"):Click()
+            local input = assert(env.GetCurrentKeyBoardFocus())
+            local id = 100 * index
+            input:SetText(tostring(id))
+            Button(state, "Add"):Click()
+            Equal(Wild.GetSetting("containers.items." .. id), false)
+            Equal(input:IsVisible(), false)
         end
-        assert(action, "The native container page provides manual ID entry")
-        action.buttonClick()
-        state.popup.editBox:SetText("100")
-        Equal(env.StaticPopupDialogs[state.popup.which].OnAccept(state.popup), false)
-        Equal(Wild.GetSetting("containers.items.100"), false)
-        action.buttonClick()
-        state.popup.editBox:SetText("invalid")
-        Equal(env.StaticPopupDialogs[state.popup.which].OnAccept(state.popup), true)
-        Equal(#Wild.GetContainers(), 1)
+        Button(state, "Add by Item ID"):Click()
+        local input = assert(env.GetCurrentKeyBoardFocus())
+        Enter(input, "invalid")
+        Equal(input:HasFocus(), true)
+        Equal(#Wild.GetContainers(), 2)
         assert(state.messages[#state.messages]:find("ID", 1, true))
     end },
     { "container labels refresh loaded names without changing saved choices or focused ID input", function()
-        local Wild, state, env, _, _, Load = NewEnvironment()
-        Load("Settings.lua")
+        local Wild, state, env = NewEnvironment()
         env.C_Item.GetItemInfo = function() end
         Wild.SetContainerAutoOpen(100, false)
-        Wild.OpenNativeSettings("Containers")
-        local action
-        for _, initializer in ipairs(state.layouts.Containers.initializers) do
-            if initializer.data.buttonText == "Add by Item ID" then action = initializer.data end
-        end
-        action.buttonClick()
-        state.popup.editBox:SetText("234")
-        state.popup.editBox:SetFocus()
-        Wild.OpenNativeSettings("Container List")
-        local panel = state.layouts["Container List"].frame.content
-        local checkbox = assert(FindChild(state, panel, function(frame) return frame.itemID == 100 end))
+        local window = Open(state, "Container List")
+        Button(state, "Add by Item ID"):Click()
+        local input = assert(env.GetCurrentKeyBoardFocus())
+        input:SetText("234")
+        local checkbox = assert(FindChild(state, window, function(frame) return frame.itemID == 100 end))
         env.C_Item.GetItemInfo = function() return "Loaded container" end
         local saved = Copy(Wild.db)
         Wild.NotifySettingsChanged("containers.items")
         assert(checkbox.Text:GetText():find("Loaded container", 1, true))
-        Equal(state.popup.editBox:GetText(), "234")
-        Equal(state.popup.editBox:HasFocus(), true)
+        Equal(input:GetText(), "234")
+        Equal(input:HasFocus(), true)
+        Button(state, "Containers"):Click()
+        Equal(input:HasFocus(), false)
+        Equal(input:IsVisible(), false)
         Same(Wild.db, saved)
     end },
-    { "native container defaults preserve discovered IDs and never apply the opening default retroactively", function()
-        local Wild, _, _, Setting = NewEnvironment({ containers = { autoOpenNew = true } })
+    { "container page defaults preserve discovered IDs and do not change opening choices", function()
+        local Wild, state = NewEnvironment({ containers = { autoOpenNew = true } })
         assert(Wild.SetContainerAutoOpen(100, true))
         assert(Wild.SetContainerAutoOpen(200, false))
-        Setting("containers.autoOpenNew"):SetValueToDefault()
+        Open(state, "Containers")
+        Button(state, "Defaults"):Click()
         Equal(Wild.db.containers.autoOpenNew, false)
         Equal(Wild.GetSetting("containers.items.100"), true)
         Equal(Wild.GetSetting("containers.items.200"), false)
@@ -1171,78 +1097,76 @@ local tests = {
         Wild.SetContainerAutoOpen(100, false)
         Equal(Wild.GetSetting("containers.items.100"), false)
     end },
-    { "native mail browser settings and slash commands share the saved choice", function()
-        local Wild, state, _, Setting = NewEnvironment()
-        local setting = Setting("mail.showInboxBrowser")
-        Equal(setting:GetValue(), false)
-        setting:SetValue(true)
+    { "mail browser settings and slash commands share the saved choice", function()
+        local Wild, state = NewEnvironment()
+        Open(state, "Mail")
+        local setting = assert(Checkbox(state, "Use Wild mailbox"))
+        Equal(setting:GetChecked(), false)
+        SetChecked(setting, true)
         Equal(Wild.IsFeatureEnabled("inbox"), true)
         Equal(state.inboxUpdates, 1)
         Wild.HandleSlashCommand("inbox off")
-        Equal(setting:GetValue(), false)
+        Equal(setting:GetChecked(), false)
     end },
     { "the mail sort dropdown and its command change the same saved order", function()
-        local Wild, state, _, Setting = NewEnvironment()
-        local sort = Setting("mail.inboxSort")
-        Equal(sort:GetValue(), "inbox")
-
-        local dropdown
-        for _, initializer in ipairs(state.layouts.Mail.initializers) do
-            if initializer.data.setting == sort then dropdown = initializer.data end
-        end
-        Equal(assert(dropdown).kind, "Dropdown")
-        local options = {}
-        for _, option in ipairs(dropdown.options()) do options[option.value] = option end
-        sort:SetValue(assert(options.sender).value)
+        local Wild, state = NewEnvironment()
+        Open(state, "Mail")
+        local sort = RowControl(state, "Attachment sort order", "DropdownButton")
+        local menu = sort:GenerateMenu()
+        Equal(FindMenuEntry(menu, "inbox"):IsSelected(), true)
+        FindMenuEntry(menu, "sender"):Pick()
         Equal(Wild.GetSetting("mail.inboxSort"), "sender")
         Equal(Wild.IsFeatureEnabled("inbox"), false, "Sorting does not enable the browser")
 
         Wild.HandleSlashCommand("inbox sort size")
-        Equal(sort:GetValue(), "size")
+        Equal(FindMenuEntry(sort:GenerateMenu(), "size"):IsSelected(), true)
         Wild.HandleSlashCommand("inbox sort invalid")
-        Equal(sort:GetValue(), "size")
+        Equal(Wild.GetSetting("mail.inboxSort"), "size")
         assert(state.messages[#state.messages]:find("inbox, name, sender, or size", 1, true))
-        sort:SetValueToDefault()
-        Equal(Wild.GetSetting("mail.inboxSort"), "inbox")
+        Button(state, "Defaults"):Click()
+        Equal(FindMenuEntry(sort:GenerateMenu(), "inbox"):IsSelected(), true)
     end },
     { "outgoing mail automation is a separate opt-in setting", function()
-        local Wild, _, _, Setting = NewEnvironment()
-        local autoSend = Setting("mail.autoSend")
-        Equal(autoSend:GetValue(), false)
-        autoSend:SetValue(true)
+        local Wild, state = NewEnvironment()
+        Open(state, "Mail")
+        local autoSend = assert(Checkbox(state, "Run Mail rules on open"))
+        Equal(autoSend:GetChecked(), false)
+        SetChecked(autoSend, true)
         Equal(Wild.GetSetting("mail.autoSend"), true)
         Equal(Wild.GetSetting("mail.autoOpen"), false)
         Wild.HandleSlashCommand("mail autosend off")
-        Equal(autoSend:GetValue(), false)
+        Equal(autoSend:GetChecked(), false)
     end },
     { "gold-only collection and cleanup are independent opt-in mail settings", function()
-        local Wild, _, _, Setting = NewEnvironment()
-        local autoGold = Setting("mail.autoCollectGold")
-        local deleteAfterGold = Setting("mail.deleteAfterGold")
-        Equal(autoGold:GetValue(), false)
-        Equal(deleteAfterGold:GetValue(), false)
-        autoGold:SetValue(true)
+        local Wild, state = NewEnvironment()
+        Open(state, "Mail")
+        local autoGold = Checkbox(state, "Collect only gold on open")
+        local deleteAfterGold = Checkbox(state, "Delete mail after collecting gold")
+        Equal(autoGold:GetChecked(), false)
+        Equal(deleteAfterGold:GetChecked(), false)
+        SetChecked(autoGold, true)
         Equal(Wild.IsFeatureEnabled("mailgold"), true)
         Equal(Wild.IsFeatureEnabled("mail"), false)
-        Equal(deleteAfterGold:GetValue(), false)
+        Equal(deleteAfterGold:GetChecked(), false)
         Wild.HandleSlashCommand("mail deletegoldmail on")
-        Equal(deleteAfterGold:GetValue(), true)
+        Equal(deleteAfterGold:GetChecked(), true)
         Wild.HandleSlashCommand("mail gold off")
-        Equal(autoGold:GetValue(), false)
-        Equal(deleteAfterGold:GetValue(), true)
+        Equal(autoGold:GetChecked(), false)
+        Equal(deleteAfterGold:GetChecked(), true)
     end },
-    { "keeping unread empty mail is configurable from native settings and chat", function()
-        local Wild, _, _, Setting = NewEnvironment()
-        local keepUnread = Setting("mail.keepUnread")
-        Equal(keepUnread:GetValue(), false)
-        keepUnread:SetValue(true)
+    { "keeping unread empty mail is configurable from settings and chat", function()
+        local Wild, state = NewEnvironment()
+        Open(state, "Mail")
+        local keepUnread = Checkbox(state, "Keep unread mail when deleting empty mail")
+        Equal(keepUnread:GetChecked(), false)
+        SetChecked(keepUnread, true)
         Equal(Wild.GetSetting("mail.keepUnread"), true)
         Wild.HandleSlashCommand("inbox keepunread off")
-        Equal(keepUnread:GetValue(), false)
+        Equal(keepUnread:GetChecked(), false)
     end },
     { "the Error Text list and slash commands edit the same saved rules", function()
         for _, mode in ipairs({ "retail", "forever" }) do
-            local Wild, state, env, _, _, Load = NewEnvironment({
+            local Wild, state, env, _, Load = NewEnvironment({
                 errorText = {
                     custom = { ["A new error."] = { hidden = false, id = 9000, discovered = true } },
                     recent = { { text = "A new error.", id = 9000 } },
@@ -1258,8 +1182,7 @@ local tests = {
             Wild.InitializeErrorText()
             Load("Settings.lua")
             Wild.HandleSlashCommand("errors")
-            local page = state.layouts["Error Text"].frame
-            local panel = assert(page.content)
+            local panel = assert(Window(state))
             local search = FindChild(state, panel, function(frame) return frame.template == "SearchBoxTemplate" end)
             local function CheckEntry(filter, checked)
                 search:SetText(filter)
@@ -1292,7 +1215,7 @@ local tests = {
             Wild.HandleSlashCommand("errors show Custom text with  two spaces")
             CheckEntry("Custom text", false)
             Wild.HandleSlashCommand("errors show ERR_INV_FULL")
-            page:OnDefault()
+            Button(state, "Defaults"):Click()
             CheckEntry("Inventory is full", true)
             CheckEntry("ERR_QUEST_COMPLETE_S", false)
             CheckEntry("Custom text", false)
@@ -1301,240 +1224,171 @@ local tests = {
     end },
     { "general loot roll confirmation is a separate opt-in in both clients", function()
         for _, mode in ipairs({ "retail", "forever" }) do
-            local Wild, _, _, Setting = NewEnvironment(nil, nil, mode)
-            local confirm = Setting("lootConfirmRolls")
-            Equal(confirm.category:GetName(), "Loot")
-            Equal(confirm:GetValue(), false)
-            confirm:SetValue(true)
+            local Wild, state = NewEnvironment(nil, nil, mode)
+            Open(state, "Loot")
+            local confirm = Checkbox(state, "Auto-confirm loot roll binding prompts")
+            Equal(confirm:GetChecked(), false)
+            SetChecked(confirm, true)
             Equal(Wild.IsFeatureEnabled("lootconfirm"), true)
             Equal(Wild.IsFeatureEnabled("scourgeconfirm"), false)
             Wild.HandleSlashCommand("lootconfirm off")
-            Equal(confirm:GetValue(), false)
+            Equal(confirm:GetChecked(), false)
         end
     end },
     { "the Forever loot checkbox and command share the enabled Scourgestone roll setting", function()
-        local Wild, _, _, Setting = NewEnvironment(nil, nil, "forever")
-        local setting = Setting("lootRollScourgestone")
-        Equal(setting.category:GetName(), "Loot")
-        Equal(setting:GetValue(), true)
-        setting:SetValue(false)
+        local Wild, state = NewEnvironment(nil, nil, "forever")
+        Open(state, "Loot")
+        local setting = Checkbox(state, "Auto-roll on Corruptor's Scourgestones")
+        Equal(setting:GetChecked(), true)
+        SetChecked(setting, false)
         Equal(Wild.IsFeatureEnabled("scourgeroll"), false)
         Wild.HandleSlashCommand("scourgeroll on")
-        Equal(setting:GetValue(), true)
+        Equal(setting:GetChecked(), true)
         Wild.HandleSlashCommand("scourgeroll off")
-        Equal(setting:GetValue(), false)
-        setting:SetValueToDefault()
-        Equal(setting:GetValue(), true)
+        Equal(setting:GetChecked(), false)
+        Button(state, "Defaults"):Click()
+        Equal(setting:GetChecked(), true)
 
-        local retail, state = NewEnvironment(nil, nil, "retail")
-        Equal(state.settings.WILD_lootRollScourgestone, nil)
+        local retail, retailState = NewEnvironment(nil, nil, "retail")
+        Open(retailState, "Loot")
+        Equal(Checkbox(retailState, "Auto-roll on Corruptor's Scourgestones"), nil)
         retail.HandleSlashCommand("scourgeroll on")
         Equal(retail.IsFeatureEnabled("scourgeroll"), false)
-        assert(state.messages[#state.messages]:find("WoW Forever", 1, true))
+        assert(retailState.messages[#retailState.messages]:find("WoW Forever", 1, true))
     end },
     { "Scourgestone Need confirmation is a separate Forever opt-in", function()
-        local Wild, _, _, Setting = NewEnvironment(nil, nil, "forever")
-        local confirm = Setting("lootConfirmScourgestoneNeed")
-        Equal(confirm.category:GetName(), "Loot")
-        Equal(confirm:GetValue(), false)
+        local Wild, state = NewEnvironment(nil, nil, "forever")
+        Open(state, "Loot")
+        local confirm = Checkbox(state, "Auto-confirm Scourgestone Need rolls")
+        Equal(confirm:GetChecked(), false)
         Wild.HandleSlashCommand("scourgeconfirm on")
-        Equal(confirm:GetValue(), true)
-        confirm:SetValue(false)
+        Equal(confirm:GetChecked(), true)
+        SetChecked(confirm, false)
         Equal(Wild.IsFeatureEnabled("scourgeconfirm"), false)
         Equal(Wild.IsFeatureEnabled("scourgeroll"), true)
 
-        local retail, state = NewEnvironment(nil, nil, "retail")
-        Equal(state.settings.WILD_lootConfirmScourgestoneNeed, nil)
+        local retail, retailState = NewEnvironment(nil, nil, "retail")
+        Open(retailState, "Loot")
+        Equal(Checkbox(retailState, "Auto-confirm Scourgestone Need rolls"), nil)
         retail.HandleSlashCommand("scourgeconfirm on")
         Equal(retail.IsFeatureEnabled("scourgeconfirm"), false)
-        assert(state.messages[#state.messages]:find("WoW Forever", 1, true))
+        assert(retailState.messages[#retailState.messages]:find("WoW Forever", 1, true))
     end },
-    { "Soiree native controls slash commands and generic setters share the opt-in setting", function()
-        local Wild, state, _, Setting = NewEnvironment()
-        Equal(Setting("soiree.enabled"):GetDefaultValue(), false)
-        Setting("soiree.enabled"):SetValue(true)
+    { "Soiree controls, slash commands, and generic setters share the opt-in setting", function()
+        local Wild, state = NewEnvironment()
+        Open(state, "Soiree")
+        local advisor = Checkbox(state, "Show Soiree reputation advisor")
+        Equal(advisor:GetChecked(), false)
+        SetChecked(advisor, true)
         Equal(Wild.IsFeatureEnabled("soiree"), true)
         Equal(state.soireeUpdates, 1)
         Wild.HandleSlashCommand("soiree off")
-        Equal(Setting("soiree.enabled"):GetValue(), false)
+        Equal(advisor:GetChecked(), false)
         Equal(state.soireeUpdates, 2)
         Wild.SetSetting("soiree.enabled", true)
-        Equal(Setting("soiree.enabled"):GetValue(), true)
+        Equal(advisor:GetChecked(), true)
         Equal(state.soireeUpdates, 3)
-        Setting("soiree.enabled"):SetValueToDefault()
+        Button(state, "Defaults"):Click()
         Equal(Wild.IsFeatureEnabled("soiree"), false)
         Equal(state.soireeUpdates, 4)
-        for _, initializer in ipairs(state.layouts["Saltheril's Soiree"].initializers) do
-            if initializer.data.kind == "Button" then initializer.data.buttonClick() end
-        end
+        Button(state, "Show Advisor Now"):Click()
         Equal(state.soireeShows, 1)
     end },
-    { "world-event helper pages are grouped below Events without changing saved configuration", function()
-        local Wild, state, _, Setting = NewEnvironment({
+    { "the Events page links to both helpers without changing their saved choices", function()
+        local Wild, state = NewEnvironment({
             darkmoonFaire = { showProfessionHelper = true }, soiree = { enabled = true },
         })
-        local darkmoon = Setting("darkmoonFaire.showProfessionHelper").category
-        local soiree = Setting("soiree.enabled").category
-        local events = darkmoon:GetParentCategory()
-        Equal(events:GetName(), "Events")
-        Equal(events:GetParentCategory(), state.root)
-        Equal(soiree:GetParentCategory(), events)
-        Equal(darkmoon:GetName(), "Darkmoon Faire")
-        Equal(soiree:GetName(), "Saltheril's Soiree")
-        Equal(#events:GetSubcategories(), 2)
-        for _, category in ipairs(state.root:GetSubcategories()) do
-            assert(category ~= darkmoon and category ~= soiree, "Event helpers must not remain top-level pages")
-        end
+        Open(state, "Events")
+        Button(state, "Configure Darkmoon Faire"):Click()
+        Equal(Checkbox(state, "Show profession helper"):GetChecked(), true)
+        Button(state, "Events"):Click()
+        Button(state, "Configure Saltheril's Soiree"):Click()
+        Equal(Checkbox(state, "Show Soiree reputation advisor"):GetChecked(), true)
         Equal(Wild.db.darkmoonFaire.showProfessionHelper, true)
         Equal(Wild.db.soiree.enabled, true)
-        Equal(state.soireeUpdates, 0, "Registering the group must not toggle a helper")
-    end },
-    { "Events offers native navigation to each event without toggling helpers or losing pending settings", function()
-        local Wild, state = NewEnvironment()
-        Equal(Wild.OpenNativeSettings("Events"), true)
-        Equal(state.selected:GetName(), "Events")
-        state.pending = "unapplied game setting"
-        local pages = {}
-        for _, initializer in ipairs(state.layouts.Events.initializers) do
-            if initializer.data.kind == "Button" then
-                initializer.data.buttonClick()
-                Equal(state.selected:GetName(), initializer.data.name)
-                Equal(state.selected:GetParentCategory():GetName(), "Events")
-                pages[state.selected:GetName()] = true
-                Equal(state.opens, 1)
-                Equal(state.pending, "unapplied game setting")
-            end
-        end
-        Equal(pages["Darkmoon Faire"], true)
-        Equal(pages["Saltheril's Soiree"], true)
-        Equal(Wild.db.darkmoonFaire.showProfessionHelper, false)
-        Equal(Wild.db.soiree.enabled, false)
+        Equal(state.soireeUpdates, 0, "Opening the page must not toggle a helper")
     end },
     { "event page names and legacy short navigation work through slash commands and public APIs", function()
         local Wild, state = NewEnvironment()
         Wild.HandleSlashCommand("native events")
-        Equal(state.selected:GetName(), "Events")
+        assert(VisibleText(state, "Events"))
         Wild.HandleSlashCommand("native darkmoon faire")
-        Equal(state.selected:GetName(), "Darkmoon Faire")
-        Equal(state.selected:GetParentCategory():GetName(), "Events")
+        assert(VisibleText(state, "Darkmoon Faire"))
         Wild.HandleSlashCommand("native soiree")
-        local soiree = state.selected
-        Equal(soiree:GetName(), "Saltheril's Soiree")
-        Equal(soiree:GetParentCategory():GetName(), "Events")
+        assert(VisibleText(state, "Saltheril's Soiree"))
+        local advisor = Checkbox(state, "Show Soiree reputation advisor")
         Equal(Wild.OpenNativeSettings("Soiree"), true)
-        Equal(state.selected, soiree)
+        Equal(Checkbox(state, "Show Soiree reputation advisor"), advisor)
         Equal(Wild.OpenSettings("sAlThErIl'S sOiReE"), true)
-        Equal(state.selected, soiree)
+        Equal(Checkbox(state, "Show Soiree reputation advisor"), advisor)
         Equal(Wild.ToggleSettings("Darkmoon Faire"), true)
-        Equal(state.selected:GetParentCategory():GetName(), "Events")
-        Equal(state.opens, 1)
-    end },
-    { "nested event controls and actions keep event search tags and Wild settings visibility", function()
-        local Wild, state, env = NewEnvironment()
-        for _, page in ipairs({ "Darkmoon Faire", "Saltheril's Soiree" }) do
-            for _, initializer in ipairs(state.layouts[page].initializers) do
-                if initializer.data.kind == "Checkbox" or initializer.data.kind == "Button" then
-                    local tags = {}
-                    for _, tag in ipairs(initializer.tags) do tags[tag] = true end
-                    Equal(tags.Events, true, page .. " is searchable as an event")
-                    Equal(tags[page], true, page .. " keeps its event name in search")
-                end
-            end
-            Equal(Wild.OpenNativeSettings(page), true)
-            Equal(Wild.settingsVisible, true)
-        end
-        env.SettingsPanel:Close()
-        Equal(Wild.settingsVisible, false)
-    end },
-    { "defaults come from Core and cannot be mutated through the UI", function()
-        local Wild, _, _, Setting = NewEnvironment()
-        Equal(Setting("lfg.quickApply"):GetDefaultValue(), Wild.GetDefaultSetting("lfg.quickApply"))
-        local position = Wild.GetDefaultSetting("castHistory.position")
-        position.x = 987
-        Equal(Wild.GetDefaultSetting("castHistory.position").x, 0)
-    end },
-    { "native proxy defaults are evaluated before registration to keep setting identifiers untainted", function()
-        local _, state, env, Setting = NewEnvironment()
-        for variable, setting in pairs(state.settings) do
-            Equal(type(setting.default), type(setting:GetValue()),
-                "Native registration must receive a scalar default for " .. variable)
-            assert(type(setting.getter) == "function")
-            assert(type(setting.setter) == "function")
-        end
-        Equal(Setting("screenCenterCircleColor.a"):GetDefaultValue(), 70)
-        Equal(type(Setting("screenCenterCircleColor"):GetDefaultValue()), "string")
-        local rarity = env.Enum.AuctionHouseFilter.RareQuality
-        Equal(Setting("auctionHouse.filters." .. rarity):GetDefaultValue(), false)
-        Equal(Setting("craftingOrders.filters." .. rarity):GetDefaultValue(), true)
+        assert(VisibleText(state, "Darkmoon Faire"))
     end },
     { "page defaults keep rules actors and collected data", function()
-        local Wild, state, _, Setting = NewEnvironment()
+        local Wild, state = NewEnvironment({ speed = { enabled = true } })
         local intent, actor, character = {}, {}, {}
         Wild.db.intents[1] = intent
         Wild.db.actors.characters.Test = actor
         Wild.GetClientData().datastore.characters.Test = character
-        Setting("speed.enabled"):SetValue(true)
-        Setting("speed.enabled"):SetValueToDefault()
+        Open(state, "Speed")
+        Button(state, "Defaults"):Click()
         Equal(Wild.db.intents[1], intent)
         Equal(Wild.db.actors.characters.Test, actor)
         Equal(Wild.GetClientData().datastore.characters.Test, character)
         Equal(Wild.db.speed.enabled, false)
-        Equal(state.layouts["Intent Rules"].frame.OnDefault, nil)
-        Equal(state.layouts.Actors.frame.OnDefault, nil)
+        Equal(Checkbox(state, "Show speed indicator"):GetChecked(), false)
     end },
     { "setting accessors survive reset replacing nested saved tables", function()
-        local Wild, _, _, Setting = NewEnvironment()
+        local Wild, state = NewEnvironment()
+        Open(state, "Speed")
+        local speed = Checkbox(state, "Show speed indicator")
         local original = Wild.db.speed
         Wild.ResetSettings()
         assert(Wild.db.speed ~= original)
-        Setting("speed.enabled"):SetValue(true)
+        SetChecked(speed, true)
         Equal(Wild.db.speed.enabled, true)
         Equal(original.enabled, false)
     end },
-    { "precise values and large circle sizes are not limited to the slider's visual range", function()
-        local Wild, _, _, Setting = NewEnvironment()
-        Setting("screenCenterCircleSize"):SetValue(450)
-        Equal(Wild.db.screenCenterCircleSize, 450)
-        Setting("screenCenterCircleColor.a"):SetValue(37)
-        Equal(Wild.db.screenCenterCircleColor.a, 0.37)
-        Setting("advanced.ruleDelay"):SetValue(0.34)
-        Equal(Wild.db.advanced.ruleDelay, 0.3)
-    end },
-    { "visible native sliders do not overwrite external values with their clamped display values", function()
+    { "visible sliders do not overwrite external values with their clamped display values", function()
         local cases = {
-            { "screenCenterCircleSize", 450, 200 },
-            { "screenCenterCircleThickness", 80, 50 },
-            { "screenCenterCircleOffsetX", 750, 500 },
-            { "screenCenterCircleOffsetY", -800, -500 },
-            { "advanced.ruleDelay", 1.5, 1 },
+            { "Center Circle", "Size", "screenCenterCircleSize", 450, 200 },
+            { "Center Circle", "Thickness", "screenCenterCircleThickness", 80, 50 },
+            { "Center Circle", "X Offset", "screenCenterCircleOffsetX", 750, 500 },
+            { "Center Circle", "Y Offset", "screenCenterCircleOffsetY", -800, -500 },
+            { "Advanced", "Rule delay", "advanced.ruleDelay", 1.5, 1 },
         }
         for _, case in ipairs(cases) do
             local Wild, state = NewEnvironment()
-            local control = state.ShowSlider(case[1])
-            Wild.SetSetting(case[1], case[2])
-            Equal(Wild.GetSetting(case[1]), case[2], "Refreshing must not save the slider's visual clamp")
-            Equal(control.slider:GetValue(), case[3])
-            Equal(control.label, case[2], "The native label keeps the actual saved value")
+            local page, label, key, saved, clamped = unpack(case)
+            Open(state, page)
+            local slider, input = Number(state, label)
+            Wild.SetSetting(key, saved)
+            Equal(Wild.GetSetting(key), saved, "Refreshing must not save the slider's visual clamp")
+            Equal(slider:GetValue(), clamped)
+            Equal(input:GetText(), tostring(saved), "The field keeps the actual saved value")
         end
     end },
-    { "slash commands preserve large circle size and offsets while native sliders are visible", function()
+    { "slash commands preserve large circle size and offsets while sliders are visible", function()
         local Wild, state = NewEnvironment()
-        local size = state.ShowSlider("screenCenterCircleSize")
-        state.ShowSlider("screenCenterCircleOffsetX")
-        state.ShowSlider("screenCenterCircleOffsetY")
+        Open(state, "Center Circle")
+        local slider, size = Number(state, "Size")
+        local _, x = Number(state, "X Offset")
+        local _, y = Number(state, "Y Offset")
         Wild.HandleSlashCommand("circle size 450")
         Wild.HandleSlashCommand("circle offset 750 -800")
         Equal(Wild.db.screenCenterCircleSize, 450)
-        Equal(size.label, 450)
+        Equal(size:GetText(), "450")
         Equal(Wild.db.screenCenterCircleOffsetX, 750)
         Equal(Wild.db.screenCenterCircleOffsetY, -800)
-        size.slider:SetValue(125)
+        Equal(x:GetText(), "750")
+        Equal(y:GetText(), "-800")
+        slider:SetValue(125)
         Equal(Wild.db.screenCenterCircleSize, 125, "Physical slider changes still save normally")
     end },
-    { "canvas exact-value input preserves large sizes with a visible native slider", function()
-        local Wild, state, _, _, _, Load = NewEnvironment()
-        local native = state.ShowSlider("screenCenterCircleSize")
-        Load("Settings.lua")
+    { "canvas exact-value input preserves large sizes with a visible slider", function()
+        local Wild, state = NewEnvironment()
+        Open(state, "Center Circle")
+        local displayed, exact = Number(state, "Size")
         local panel = Wild.CreateSettingsCanvas("Center Circle")
         panel:OnRefresh()
         local slider = FindChild(state, panel, function(frame)
@@ -1548,55 +1402,30 @@ local tests = {
         input:SetFocus()
         input.scripts.OnEnterPressed(input)
         Equal(Wild.db.screenCenterCircleSize, 450)
-        Equal(native.slider:GetValue(), 200)
-        Equal(native.label, 450)
+        Equal(displayed:GetValue(), 200)
+        Equal(exact:GetText(), "450")
         Equal(input:GetText(), "450")
     end },
-    { "native refresh guards recover after a callback error", function()
-        local Wild, _, env, Setting = NewEnvironment()
-        local notify = env.Settings.NotifyUpdate
-        env.Settings.NotifyUpdate = function() error("Injected native callback error") end
-        local ok, message = pcall(Wild.RefreshNativeSettings, "screenCenterCircleSize")
-        Equal(ok, false)
-        assert(tostring(message):find("Injected native callback error", 1, true))
-        env.Settings.NotifyUpdate = notify
-        Setting("screenCenterCircleSize"):SetValue(90)
-        Equal(Wild.db.screenCenterCircleSize, 90, "A failed refresh must not block subsequent user edits")
-    end },
-    { "native settings stay editable while automation and display features are disabled", function()
-        local Wild, state, _, Setting = NewEnvironment()
-        Wild.db.screenCenterCircle = false
-        Wild.db.castHistory.enabled = false
-        Wild.db.castHistory.showText = false
-        Wild.db.lfg.keystoneButtons = false
-        Wild.db.auctionHouse.enabled = false
-        Wild.db.craftingOrders.enabled = false
-        Wild.db.quests.autoAccept = false
-        Wild.db.quests.autoHandIn = false
-        Wild.db.tooltip.enabled = false
-        for _, page in ipairs({ "LFG", "Center Circle", "Cast History", "Auction House",
-            "Crafting Orders", "Quests", "Tooltips", "Volume" }) do
-            for _, initializer in ipairs(state.layouts[page].initializers) do
-                local data = initializer.data
-                if data.setting then
-                    Equal(initializer:EvaluateModifyPredicates(), true,
-                        "Configure " .. (data.name or data.setting:GetName()) .. " before enabling its feature")
-                end
-            end
-        end
-        Setting("screenCenterCircleSize"):SetValue(75)
-        Setting("castHistory.textSize"):SetValue(18)
-        Setting("quests.acceptDaily"):SetValue(false)
+    { "controls stay editable while their features are disabled", function()
+        local Wild, state = NewEnvironment({ quests = { autoAccept = false, acceptDaily = true } })
+        Open(state, "Center Circle")
+        local slider, input = Number(state, "Size")
+        Equal(slider:IsEnabled(), true)
+        Equal(input:IsEnabled(), true)
+        Enter(input, 75)
+        Equal(Wild.db.screenCenterCircleSize, 75)
         Equal(Wild.db.screenCenterCircle, false)
-        Equal(Wild.db.castHistory.enabled, false)
+        Open(state, "Quests")
+        SetChecked(Checkbox(state, "Daily quests"), false)
         Equal(Wild.db.quests.autoAccept, false)
+        Equal(Wild.db.quests.acceptDaily, false)
     end },
-    { "canvas and native opacity controls cover zero through one hundred percent", function()
-        local Wild, state, _, Setting, _, Load = NewEnvironment()
-        local native = state.ShowSlider("screenCenterCircleColor.a")
-        Equal(native.slider.minimum, 0)
-        Equal(native.slider.maximum, 100)
-        Load("Settings.lua")
+    { "canvas and window opacity controls cover zero through one hundred percent", function()
+        local Wild, state = NewEnvironment()
+        Open(state, "Center Circle")
+        local slider, exact = Number(state, "Opacity")
+        Equal(slider.minimum, 0)
+        Equal(slider.maximum, 100)
         local panel = Wild.CreateSettingsCanvas("Center Circle")
         panel:OnRefresh()
         local opacity = FindChild(state, panel, function(frame)
@@ -1606,7 +1435,7 @@ local tests = {
         Equal(opacity.minimum, 0)
         Equal(opacity.maximum, 100)
         Equal(opacity.Low:GetText(), "0%")
-        Setting("screenCenterCircleColor.a"):SetValue(0)
+        Enter(exact, 0)
         panel:OnRefresh()
         Equal(opacity:GetValue(), 0)
         local input = FindChild(state, panel, function(frame)
@@ -1617,73 +1446,52 @@ local tests = {
         input:SetFocus()
         input.scripts.OnEnterPressed(input)
         Equal(Wild.db.screenCenterCircleColor.a, 0.05)
-        Equal(native.label, 5)
-        native.slider:SetValue(100)
+        Equal(exact:GetText(), "5%")
+        slider:SetValue(100)
         panel:OnRefresh()
         Equal(Wild.db.screenCenterCircleColor.a, 1)
         Equal(opacity:GetValue(), 100)
     end },
-    { "native Darkmoon settings retain the manual shopping-list action without enabling automation", function()
+    { "Darkmoon settings retain the manual shopping-list action without enabling automation", function()
         local Wild, state = NewEnvironment()
         local shows = 0
         Wild.ShowDarkmoonHelper = function() shows = shows + 1 end
-        local action
-        for _, initializer in ipairs(state.layouts["Darkmoon Faire"].initializers) do
-            if initializer.data.buttonText == "Show Shopping List Now" then action = initializer; break end
-        end
-        assert(action, "The native Darkmoon page must include the manual shopping-list action")
-        Equal(action:EvaluateModifyPredicates(), true)
-        action.data.buttonClick()
+        Open(state, "Darkmoon Faire")
+        Button(state, "Show Shopping List Now"):Click()
         Equal(shows, 1)
         Equal(Wild.db.darkmoonFaire.showProfessionHelper, false)
     end },
-    { "every native slider edits its value in place without an extra action row", function()
-        for _, mode in ipairs({ "retail", "forever" }) do
-            local Wild, state = NewEnvironment(nil, nil, mode)
-            local count = 0
-            for _, category in ipairs(state.categories) do
-                for _, initializer in ipairs(category.layout.initializers) do
-                    local data = initializer.data
-                    assert(data.buttonText ~= "Enter Value", "Exact input must not add another settings row")
-                    if data.kind == "Slider" then
-                        count = count + 1
-                        local control = state.ShowSlider(data.setting)
-                        local input = assert(FindChild(state, control, function(frame)
-                            return frame.kind == "EditBox"
-                        end), "Missing inline numeric entry for " .. data.setting:GetVariable())
-                        Equal(input:IsShown(), true)
-                        Equal(input:HasFocus(), false)
-                        Equal(input:IsEnabled(), true, "Values remain editable with their feature off")
-                        Equal(input:GetText(), control.SliderWithSteppers.RightText:GetText())
-                        input:SetFocus()
-                        input:SetText(tostring(data.options.minValue))
-                        input.scripts.OnEnterPressed(input)
-                        Equal(data.setting:GetValue(), data.options.minValue)
-                        Equal(input:HasFocus(), false)
-                        Equal(state.popup, nil)
-                    end
-                end
-            end
-            assert(count > 0, "No native sliders were exercised")
-            Equal(Wild.IsFeatureEnabled("circle"), false)
-        end
+    { "the color picker restores RGB on cancel without dropping a new opacity", function()
+        local Wild, state, env = NewEnvironment()
+        local picker, r, g, b
+        env.ColorPickerFrame = {
+            SetupColorPickerAndShow = function(_, options) picker = options end,
+            GetColorRGB = function() return r, g, b end,
+        }
+        Open(state, "Center Circle")
+        local original = Copy(Wild.GetSetting("screenCenterCircleColor"))
+        Button(state, "Choose Color"):Click()
+        assert(picker)
+        Equal(picker.hasOpacity, false)
+        r, g, b = 0.25, 0.5, 0.75
+        picker.swatchFunc()
+        Same(Wild.GetSetting("screenCenterCircleColor"), { r = r, g = g, b = b, a = original.a })
+        Wild.SetSetting("screenCenterCircleColor.a", 0.36)
+        picker.cancelFunc()
+        original.a = 0.36
+        Same(Wild.GetSetting("screenCenterCircleColor"), original)
     end },
     { "inline values preserve large sizes and report invalid input without saving", function()
         local Wild, state = NewEnvironment()
-        local control = state.ShowSlider("screenCenterCircleSize")
-        local input = assert(FindChild(state, control, function(frame) return frame.kind == "EditBox" end))
-        input:SetFocus()
-        input:SetText("450")
-        input.scripts.OnEnterPressed(input)
+        Open(state, "Center Circle")
+        local slider, input = Number(state, "Size")
+        Enter(input, 450)
         Equal(Wild.db.screenCenterCircleSize, 450)
-        Equal(control.label, 450)
-        Equal(control.slider:GetValue(), 200)
+        Equal(slider:GetValue(), 200)
         Equal(input:GetText(), "450")
         for _, text in ipairs({ "invalid", "", "1e309", "-1e309", "0" }) do
             local saved, messages = Copy(Wild.db), #state.messages
-            input:SetFocus()
-            input:SetText(text)
-            input.scripts.OnEnterPressed(input)
+            Enter(input, text)
             Same(Wild.db, saved)
             Equal(input:HasFocus(), true)
             Equal(input:GetText(), text)
@@ -1693,22 +1501,20 @@ local tests = {
     end },
     { "inline input keeps percent units rounding and slider updates consistent", function()
         local Wild, state = NewEnvironment()
-        local opacity = state.ShowSlider("screenCenterCircleColor.a")
-        local input = assert(FindChild(state, opacity, function(frame) return frame.kind == "EditBox" end))
+        Open(state, "Center Circle")
+        local opacity, input = Number(state, "Opacity")
         Equal(input:GetText(), "70%")
         input:SetFocus()
         Equal(input:GetText(), "70", "Focus selects the numeric part without its unit")
         input:SetText("37")
         input.scripts.OnEnterPressed(input)
         Equal(Wild.db.screenCenterCircleColor.a, 0.37)
-        Equal(opacity.slider:GetValue(), 37)
+        Equal(opacity:GetValue(), 37)
         Equal(input:GetText(), "37%")
-        input:SetFocus()
-        input:SetText("28")
-        input.scripts.OnEnterPressed(input)
+        Enter(input, 28)
         Equal(Wild.db.screenCenterCircleColor.a, 0.28)
         Equal(input:GetText(), "28%")
-        opacity.slider:SetValue(100)
+        opacity:SetValue(100)
         Equal(input:GetText(), "100%")
         input:SetFocus()
         input:SetText("101")
@@ -1716,25 +1522,21 @@ local tests = {
         Equal(Wild.db.screenCenterCircleColor.a, 1)
         assert(state.messages[#state.messages]:find("0 to 100", 1, true))
         input.scripts.OnEscapePressed(input)
-        local delay = state.ShowSlider("advanced.ruleDelay")
-        input = assert(FindChild(state, delay, function(frame) return frame.kind == "EditBox" end))
-        input:SetFocus()
-        input:SetText("0.34")
-        input.scripts.OnEnterPressed(input)
+        Open(state, "Advanced")
+        local _, delay = Number(state, "Rule delay")
+        Enter(delay, 0.34)
         Equal(Wild.db.advanced.ruleDelay, 0.3)
-        Equal(input:GetText(), "0.3")
-        local offset = state.ShowSlider("screenCenterCircleOffsetX")
-        input = assert(FindChild(state, offset, function(frame) return frame.kind == "EditBox" end))
-        input:SetFocus()
-        input:SetText("-123.6")
-        input.scripts.OnEnterPressed(input)
+        Equal(delay:GetText(), "0.3")
+        Open(state, "Center Circle")
+        local _, offset = Number(state, "X Offset")
+        Enter(offset, -123.6)
         Equal(Wild.db.screenCenterCircleOffsetX, -124)
-        Equal(input:GetText(), "-124")
+        Equal(offset:GetText(), "-124")
     end },
-    { "native refresh preserves drafts and cancelling shows the current saved value", function()
+    { "refresh preserves drafts and cancelling shows the current saved value", function()
         local Wild, state = NewEnvironment()
-        local control = state.ShowSlider("screenCenterCircleSize")
-        local input = assert(FindChild(state, control, function(frame) return frame.kind == "EditBox" end))
+        Open(state, "Center Circle")
+        local _, input = Number(state, "Size")
         input:SetFocus()
         input:SetText("120")
         Wild.SetSetting("screenCenterCircleSize", 450)
@@ -1752,180 +1554,158 @@ local tests = {
         Equal(Wild.db.screenCenterCircleSize, 450)
         input:SetFocus()
         input:SetText("175")
-        input:Hide()
+        Button(state, "Speed"):Click()
         Equal(input:HasFocus(), false)
         Equal(input:GetText(), "450")
         Equal(Wild.db.screenCenterCircleSize, 450)
-    end },
-    { "recycled native rows discard drafts and bind only their current setting", function()
-        local Wild, state, env = NewEnvironment()
-        local control = state.ShowSlider("screenCenterCircleSize")
-        local input = assert(FindChild(state, control, function(frame) return frame.kind == "EditBox" end))
-        local size = Wild.db.screenCenterCircleSize
-        input:SetFocus()
-        input:SetText("450")
-        state.ReleaseSlider(control)
-        Equal(input:HasFocus(), false)
-        Equal(input:IsShown(), false)
-        Equal(control.SliderWithSteppers.RightText:GetAlpha(), 1)
-        Equal(Wild.db.screenCenterCircleSize, size)
-        state.ShowSlider("screenCenterCircleColor.a", control)
-        Equal(input:GetText(), "70%")
+        Button(state, "Close"):Click()
         Wild.SetSetting("screenCenterCircleSize", 600)
-        Equal(input:GetText(), "70%", "Released settings cannot update the recycled row")
+        Open(state, "Center Circle")
+        Equal(input:GetText(), "600", "Reopening a page displays the current value")
         input:SetFocus()
-        input:SetText("25")
-        input.scripts.OnEnterPressed(input)
-        Equal(Wild.db.screenCenterCircleColor.a, 0.25)
-        Equal(Wild.db.screenCenterCircleSize, 600)
-        input:SetFocus()
-        input:SetText("99")
-        control.SliderWithSteppers:SetEnabled(false)
-        Equal(input:IsEnabled(), false)
+        input:SetText("200")
+        Button(state, "Close"):Click()
         Equal(input:HasFocus(), false)
-        Equal(input:GetText(), "25%")
-        control.SliderWithSteppers:SetEnabled(true)
-        Equal(input:IsEnabled(), true)
-        state.ReleaseSlider(control)
-        local gameValue = 5
-        local gameSetting = env.Settings.RegisterProxySetting(state.root, "GAME_SLIDER", "number",
-            "Game slider", 5, function() return gameValue end, function(value) gameValue = value end)
-        local options = env.Settings.CreateSliderOptions(1, 10, 1)
-        options:SetLabelFormatter(env.MinimalSliderWithSteppersMixin.Label.Right, tostring)
-        local initializer = env.Settings.CreateSlider(state.root, gameSetting, options)
-        initializer:InitFrame(control)
-        Equal(input:IsShown(), false, "Wild's input stays hidden on a game setting")
-        Equal(control.SliderWithSteppers.RightText:GetAlpha(), 1)
-        control.slider:SetValue(7)
-        Equal(gameValue, 7)
-        Equal(control.SliderWithSteppers.RightText:GetText(), "7")
-        Equal(Wild.db.screenCenterCircleColor.a, 0.25)
-        state.ReleaseSlider(control)
-        state.ShowSlider("screenCenterCircleSize", control)
-        Equal(input:IsShown(), true)
-        Equal(input:GetText(), "600")
+        Equal(Wild.db.screenCenterCircleSize, 600)
     end },
     { "unconfigured auction and crafting filters preserve their different defaults", function()
-        local Wild, _, env, Setting = NewEnvironment()
+        local Wild, state, env = NewEnvironment()
         local rarity = env.Enum.AuctionHouseFilter.RareQuality
-        Equal(Setting("auctionHouse.filters." .. rarity):GetValue(), false)
-        Equal(Setting("craftingOrders.filters." .. rarity):GetValue(), true)
+        Open(state, "Auction House")
+        Equal(Checkbox(state, "Rare Quality"):GetChecked(), false)
+        Open(state, "Crafting Orders")
+        Equal(Checkbox(state, "Rare Quality"):GetChecked(), true)
         Equal(Wild.db.auctionHouse.filters[rarity], nil)
         Equal(Wild.db.craftingOrders.filters[rarity], nil)
-        Setting("craftingOrders.filters." .. rarity):SetValue(false)
+        SetChecked(Checkbox(state, "Rare Quality"), false)
         Equal(Wild.db.craftingOrders.filters[rarity], false)
+        Button(state, "Defaults"):Click()
+        Equal(Checkbox(state, "Rare Quality"):GetChecked(), true)
         Wild.SetSetting("auctionHouse.filters." .. rarity, true)
-        Equal(Setting("auctionHouse.filters." .. rarity):GetValue(), true)
+        Open(state, "Auction House")
+        Equal(Checkbox(state, "Rare Quality"):GetChecked(), true)
         Equal(Wild.GetSetting("auctionHouse.filters." .. rarity), true)
     end },
-    { "the main command and native alias open native settings without toggling the window closed", function()
+    { "the main command and native alias open the requested page without toggling the window closed", function()
         local Wild, state = NewEnvironment()
         Wild.HandleSlashCommand("")
-        Equal(state.selected, state.root)
-        Equal(state.opens, 1)
-        state.pending = "unapplied game setting"
+        local window = assert(Window(state))
+        assert(Checkbox(state, "Include reagent bag"))
         Wild.HandleSlashCommand("   ")
-        Equal(state.selected, state.root)
-        Equal(state.opens, 1)
-        Equal(state.pending, "unapplied game setting")
+        assert(Checkbox(state, "Include reagent bag"))
         Wild.HandleSlashCommand("native speed")
-        Equal(state.selected.name, "Speed")
-        Equal(state.opens, 1)
+        assert(Checkbox(state, "Show speed indicator"))
         Wild.HandleSlashCommand("native")
-        Equal(state.selected, state.root)
+        assert(Checkbox(state, "Include reagent bag"))
         Wild.HandleSlashCommand("native cEnTeR cIrClE")
-        Equal(state.selected.name, "Center Circle")
+        assert(Checkbox(state, "Enable Center Circle"))
+        Wild.HandleSlashCommand("containers")
+        assert(Checkbox(state, "Auto-open newly discovered containers"))
+        Equal(Window(state), window)
     end },
-    { "existing settings APIs redirect to native categories after the canvas module loads", function()
-        local Wild, state, env, _, _, Load = NewEnvironment()
-        Load("Settings.lua")
-        Equal(Wild.OpenSettings("Speed"), true)
-        Equal(state.selected.name, "Speed")
+    { "existing settings APIs forward to one Wild window", function()
+        local Wild, state, env = NewEnvironment()
+        local window = Open(state, "Speed")
+        assert(VisibleText(state, "Speed"))
         Equal(Wild.ToggleSettings("Loot"), true)
-        Equal(state.selected.name, "Loot")
-        Equal(env.SettingsPanel:IsShown(), true)
+        assert(VisibleText(state, "Loot"))
+        Equal(env.SettingsPanel:IsShown(), false)
         Equal(Wild.ToggleSettings(), true)
-        Equal(state.selected, state.root)
+        assert(Checkbox(state, "Include reagent bag"))
         Wild.OpenNativeSettings("Center Circle")
-        Equal(state.selected.name, "Center Circle")
         Equal(Wild.OpenSettings("missing"), false)
-        Equal(state.selected.name, "Center Circle")
         Equal(Wild.ToggleSettings({}), false)
-        Equal(state.selected.name, "Center Circle")
-        Equal(state.opens, 1)
-        Equal(env.WildSettingsFrame, nil)
+        assert(VisibleText(state, "Center Circle"))
+        Equal(Window(state), window)
     end },
-    { "the native landing page contains no standalone entry points", function()
-        local _, state = NewEnvironment()
-        for _, initializer in ipairs(state.layouts.Wild.initializers) do
-            assert(initializer.data.buttonText ~= "Open Standalone Settings")
-            assert(initializer.data.name ~= "Compare interfaces")
-        end
-    end },
-    { "navigating an already open native panel does not discard pending game settings", function()
-        local Wild, state = NewEnvironment()
-        Wild.OpenNativeSettings()
-        state.pending = "unapplied game setting"
-        Wild.OpenNativeSettings("Loot")
-        Equal(state.opens, 1)
-        Equal(state.pending, "unapplied game setting")
-        Equal(state.selected.name, "Loot")
-        Equal(Wild.OpenNativeSettings("missing"), false)
-        Equal(state.pending, "unapplied game setting")
-    end },
-    { "only native Wild pages contribute to settings visibility", function()
-        local Wild, _, env = NewEnvironment()
-        Wild.OpenNativeSettings("Speed")
-        Equal(Wild.settingsVisible, true)
-        env.SettingsPanel:Close()
-        Equal(Wild.settingsVisible, false)
-        env.SettingsPanel:Show()
-        env.EventRegistry:TriggerEvent("Settings.CategoryChanged", { GetParentCategory = function() end })
-        Equal(Wild.settingsVisible, false)
-    end },
-    { "Wild controls in native search results count as an open Wild settings interface", function()
+    { "only the Wild window controls settings-open visibility", function()
         local Wild, state, env = NewEnvironment()
         env.SettingsPanel:Show()
-        state.searchLayout = {
-            IsVerticalLayout = function() return true end,
-            GetInitializers = function() return state.layouts.Speed.initializers end,
-        }
-        env.SettingsPanel.SearchBox:SetText("speed")
+        Equal(Wild.settingsVisible == true, false)
+        Open(state, "Tooltips")
         Equal(Wild.settingsVisible, true)
-        state.searchLayout.GetInitializers = function() return {} end
-        env.SettingsPanel.SearchBox:SetText("graphics")
+        env.SettingsPanel:Hide()
+        Equal(Wild.settingsVisible, true)
+        Button(state, "Close"):Click()
         Equal(Wild.settingsVisible, false)
     end },
-    { "global canvas refresh does not eagerly construct editors and revisiting reuses the same instance", function()
-        local Wild, state = NewEnvironment()
-        for _, layout in pairs(state.layouts) do
-            if layout.frame and layout.frame.OnRefresh then layout.frame:OnRefresh() end
+    { "key capture stops on cancellation, navigation, close, and combat", function()
+        local Wild, state, env, Fire, Load = NewEnvironment()
+        Load("DialogKey.lua")
+        local window = Open(state, "Dialog Key")
+        local function Capture()
+            return FindChild(state, window, function(frame)
+                return frame.keyboard and frame:IsVisible()
+            end)
         end
+        local function StartCapture()
+            Button(state, "Capture Key"):Click()
+            return assert(Capture())
+        end
+        Equal(Capture(), nil)
+        local receiver = StartCapture()
+        receiver:GetScript("OnKeyDown")(receiver, "ESCAPE")
+        Equal(Capture(), nil)
+        Equal(Wild.GetSetting("dialogKey.key"), "SPACE")
+        receiver = StartCapture()
+        env.IsControlKeyDown = function() return true end
+        receiver:GetScript("OnKeyDown")(receiver, "F3")
+        Equal(Capture(), nil)
+        Equal(Wild.GetSetting("dialogKey.key"), "CTRL-F3")
+        local dropdown = RowControl(state, "Confirmation key", "DropdownButton")
+        Equal(dropdown:GetText(), "CTRL-F3")
+        local menu = dropdown:GenerateMenu()
+        menu.open = true
+        StartCapture()
+        Button(state, "Speed"):Click()
+        Equal(Capture(), nil)
+        Equal(menu.open, false)
+        Button(state, "Dialog Key"):Click()
+        StartCapture()
+        Button(state, "Close"):Click()
+        Equal(Capture(), nil)
+        Equal(Wild.dialogKeyCaptureStop, nil)
+        Open(state, "Dialog Key")
+        StartCapture()
+        state.combat = true
+        Fire("PLAYER_REGEN_DISABLED")
+        Equal(Capture(), nil)
+        Button(state, "Capture Key"):Click()
+        Equal(Capture(), nil)
+        Equal(Wild.GetSetting("dialogKey.key"), "CTRL-F3")
+    end },
+    { "global canvas refresh does not eagerly construct editors and revisiting reuses the same instance", function()
+        local Wild, state, _, _, Load = NewEnvironment()
+        Load("Conditions.lua")
+        Open(state)
+        Wild.NotifySettingsChanged()
         Equal(next(state.creates), nil)
-        Wild.OpenNativeSettings("Intent Rules")
+        Wild.HandleSlashCommand("restock")
         Equal(state.creates["Intent Rules"], 1)
+        assert(Button(state, "Add Intent"))
+        Equal(FindButton(state, "Defaults"), nil)
         Wild.OpenNativeSettings("Speed")
         Wild.OpenNativeSettings("Intent Rules")
         Equal(state.creates["Intent Rules"], 1)
+        Open(state, "Actors")
+        Equal(FindButton(state, "Defaults"), nil)
     end },
     { "load-on-demand filters appear without forcing Blizzard UI addons to load", function()
-        local Wild, state, env, Setting, Fire = NewEnvironment(nil, true)
-        Wild.OpenNativeSettings("Auction House")
+        local _, state, env, Fire = NewEnvironment(nil, true)
+        Open(state, "Auction House")
+        Equal(Checkbox(state, "Uncollected Only"), nil)
         env.Enum.AuctionHouseFilter = { UncollectedOnly = 0, RareQuality = 7 }
         Fire("ADDON_LOADED", "Blizzard_AuctionHouseUI")
-        Equal(Setting("auctionHouse.filters.0"):GetValue(), false)
-        Equal(Setting("craftingOrders.filters.7"):GetValue(), true)
-        local repaired = false
-        for _, variable in ipairs(state.updates) do
-            if variable == "WILD_auctionHouse_enabled" then repaired = true end
-        end
-        Equal(repaired, true, "New filters refresh the visible native list")
-        local count = #state.categories
+        local uncollected = assert(Checkbox(state, "Uncollected Only"))
+        Equal(uncollected:GetChecked(), false)
+        local count = #state.frames
         Fire("ADDON_LOADED", "Blizzard_AuctionHouseUI")
-        Equal(#state.categories, count)
+        Equal(#state.frames, count)
+        Open(state, "Crafting Orders")
+        Equal(Checkbox(state, "Rare Quality"):GetChecked(), true)
     end },
     { "refreshing a real canvas is read-only even when slider display values are clamped", function()
-        local Wild, state, _, _, _, Load = NewEnvironment()
+        local Wild, state, _, _, Load = NewEnvironment()
         Load("Settings.lua")
         Wild.db.screenCenterCircleSize = 450
         Wild.db.screenCenterCircleColor.a = 0.373
@@ -1941,8 +1721,8 @@ local tests = {
         slider:SetValue(50)
         Equal(Wild.db.screenCenterCircleSize, 50)
     end },
-    { "a native canvas refresh preserves focused unsaved text", function()
-        local Wild, state, _, _, _, Load = NewEnvironment()
+    { "a canvas refresh preserves focused unsaved text", function()
+        local Wild, state, _, _, Load = NewEnvironment()
         Load("Settings.lua")
         local panel = Wild.CreateSettingsCanvas("Auto-Reply", "Native")
         panel:OnRefresh()
@@ -1959,7 +1739,7 @@ local tests = {
         Equal(Wild.db.autoReply.message, "Unsaved message")
     end },
     { "explicit canvas defaults replace focused drafts rather than letting them undo the reset", function()
-        local Wild, state, _, _, _, Load = NewEnvironment()
+        local Wild, state, _, _, Load = NewEnvironment()
         Load("Settings.lua")
         Wild.OpenNativeSettings("Auto-Reply")
         local box
@@ -1969,13 +1749,13 @@ local tests = {
         assert(box)
         box:SetText("Unsaved message")
         box:SetFocus()
-        state.layouts["Auto-Reply"].frame:OnDefault()
+        Button(state, "Defaults"):Click()
         Equal(Wild.db.autoReply.message, Wild.GetDefaultSetting("autoReply.message"))
         box:ClearFocus()
         Equal(Wild.db.autoReply.message, Wild.GetDefaultSetting("autoReply.message"))
     end },
     { "independent rule editor canvases reject stale saves", function()
-        local Wild, state, _, _, _, Load = NewEnvironment()
+        local Wild, state, _, _, Load = NewEnvironment()
         Load("Conditions.lua")
         Load("Settings.lua")
         local intent = { enabled = true, action = "sell", groups = {
@@ -2010,8 +1790,8 @@ local tests = {
         Equal(Wild.db.intents[1], replacement)
         assert(state.messages[#state.messages]:find("another settings window", 1, true))
     end },
-    { "loading settings creates no standalone window or eager editor frames", function()
-        local Wild, state, env, _, Fire, Load = NewEnvironment()
+    { "loading settings creates no window until it is requested", function()
+        local Wild, state, env, Fire, Load = NewEnvironment()
         Load("Conditions.lua")
         local saved = Copy(Wild.db)
         local frames = #state.frames
@@ -2019,15 +1799,15 @@ local tests = {
         Fire("ADDON_LOADED", "Wild")
         Same(Wild.db, saved)
         Equal(#state.frames, frames)
-        Equal(env.WildSettingsFrame, nil)
+        Equal(Window(state), nil)
         Equal(#env.UISpecialFrames, 0)
         Equal(next(state.creates), nil)
         Wild.OpenSettings()
-        Equal(state.selected, state.root)
-        Equal(#state.frames, frames)
+        assert(Checkbox(state, "Include reagent bag"))
+        Equal(next(state.creates), nil)
     end },
-    { "startup and every native editor avoid shared legacy dropdown state", function()
-        local Wild, state, env, _, Fire, Load = NewEnvironment()
+    { "settings controls and editors avoid shared legacy dropdown state", function()
+        local Wild, state, env, Fire, Load = NewEnvironment()
         local shared = {}
         env.UIDROPDOWNMENU_MENU_LEVEL = shared
         env.UIDROPDOWNMENU_INIT_MENU = shared
@@ -2040,12 +1820,15 @@ local tests = {
         Fire("ADDON_LOADED", "Wild")
         local editors = 0
         for _, page in ipairs({ "Intent Rules", "Actors", "Character", "Dungeon Bar", "Auto-Reply", "Container List" }) do
-            Wild.OpenNativeSettings(page)
-            local panel = assert(state.layouts[page].frame.content)
-            panel:OnRefresh()
+            Open(state, page)
+            assert(VisibleText(state, page))
+            Wild.NotifySettingsChanged()
             editors = editors + 1
         end
         Equal(editors, 6)
+        for _, page in ipairs({ "LFG", "Mail", "Loot", "Quests", "Dialog Key", "Gossip", "Tooltips" }) do
+            Open(state, page)
+        end
         local dropdowns = 0
         for _, frame in ipairs(state.frames) do
             if frame.menuGenerator then
@@ -2064,7 +1847,7 @@ local tests = {
     end },
     { "settings canvas menus preserve every choice and reflect saved values", function()
         for _, namespace in ipairs({ "", "Native" }) do
-            local Wild, _, env, _, _, Load = NewEnvironment()
+            local Wild, _, env, _, Load = NewEnvironment()
             Load("Settings.lua")
             Wild.GetGroupedCurrencies = function() return {} end
             local pages = {
@@ -2101,7 +1884,7 @@ local tests = {
         end
     end },
     { "condition menus preserve false zero and packed subtype values without saving the draft", function()
-        local Wild, state, env, _, _, Load = NewEnvironment()
+        local Wild, state, env, _, Load = NewEnvironment()
         env.C_Item.GetItemSubClassInfo = function(classID, subclassID)
             if subclassID < 2 then return "Subtype " .. classID .. ":" .. subclassID end
         end
@@ -2153,7 +1936,7 @@ local tests = {
         Same(Wild.db, saved)
     end },
     { "intent editor leaves space between consecutive dropdowns", function()
-        local Wild, state, env, _, _, Load = NewEnvironment()
+        local Wild, state, env, _, Load = NewEnvironment()
         Load("Conditions.lua")
         Load("Settings.lua")
         local panel = Wild.CreateSettingsCanvas("Intent Rules", "Native")
@@ -2190,7 +1973,7 @@ local tests = {
         AssertGap(source, target, "From to To")
     end },
     { "transfer menus rebuild exclusions from the current draft without changing saved rules", function()
-        local Wild, state, env, _, _, Load = NewEnvironment()
+        local Wild, state, env, _, Load = NewEnvironment()
         Load("Conditions.lua")
         Load("Settings.lua")
         local panel = Wild.CreateSettingsCanvas("Intent Rules", "Native")
@@ -2215,14 +1998,13 @@ local tests = {
         Same(Wild.db, saved)
     end },
     { "the intent editor and slash commands save and validate the same restock target", function()
-        local Wild, state, env, _, _, Load = NewEnvironment()
+        local Wild, state, env, _, Load = NewEnvironment()
         env.date = function() return "2026-10-11 12:00:00" end
         Load("Log.lua")
         Load("Conditions.lua")
-        Load("Settings.lua")
-        local panel = Wild.CreateSettingsCanvas("Intent Rules", "Native")
-        assert(FindChild(state, panel, function(frame) return frame.text == "Add Intent" end)):Click()
-        local actions = assert(env.WildIntentActionDDNative)
+        Open(state, "Intent Rules")
+        Button(state, "Add Intent"):Click()
+        local actions = assert(env.WildIntentActionDDWindow)
         assert(FindMenuEntry(actions:GenerateMenu(), "restock"), "Missing Restock action"):Pick()
         local function Input(label)
             for _, region in ipairs({ actions:GetParent():GetRegions() }) do
@@ -2233,12 +2015,21 @@ local tests = {
             end
             error("Missing field " .. label)
         end
-        local save = assert(FindChild(state, panel, function(frame) return frame.text == "Add" end))
+        local save = Button(state, "Add")
         Input("Item ID:"):SetText("42")
         Input("Bag target:"):SetText("0")
         save:Click()
         Equal(#Wild.db.intents, 0)
-        Input("Bag target:"):SetText("20")
+        local target = Input("Bag target:")
+        target:SetFocus()
+        target:SetText("20")
+        Wild.HandleSlashCommand("help")
+        assert(VisibleText(state, "Commands"))
+        Equal(target:HasFocus(), false)
+        Equal(#Wild.db.intents, 0, "Opening help must not save the draft")
+        Open(state, "Intent Rules")
+        Equal(target:GetText(), "20", "Opening help does not discard a rule draft")
+        Equal(Button(state, "Add"), save)
         save:Click()
         Equal(Wild.db.intents[1].action, "restock")
         Equal(Wild.db.intents[1].itemID, 42)
@@ -2270,19 +2061,21 @@ local tests = {
     end },
     { "Forever settings explain manual group finding and omit Retail-only controls", function()
         local Wild, state = NewEnvironment(nil, nil, "forever")
-        Equal(Wild.OpenNativeSettings("LFG"), true)
-        Equal(state.settings.WILD_lfg_quickApply, nil)
-        Equal(state.settings.WILD_lfg_keystoneButtons, nil)
-        Equal(state.settings.WILD_gossip_autoSelectDelve, nil)
-        assert(state.settings.WILD_containers_autoOpenNew)
-        for _, category in ipairs(state.categories) do
-            assert(category.name ~= "Delve")
-            assert(category.name ~= "Auto-Reply")
-            assert(category.name ~= "Saltheril's Soiree")
+        Open(state, "LFG")
+        assert(VisibleText(state, "Native group finder"))
+        Equal(Checkbox(state, "Enable Quick Apply"), nil)
+        Equal(Checkbox(state, "Show keystone panel"), nil)
+        Open(state, "Gossip")
+        Equal(Checkbox(state, "Auto-select delve gossip options"), nil)
+        Open(state, "Containers")
+        assert(Checkbox(state, "Auto-open newly discovered containers"))
+        for _, page in ipairs({ "Delve", "Auto-Reply", "Saltheril's Soiree" }) do
+            Equal(FindButton(state, page), nil)
         end
         Equal(Wild.db.lfg.quickApply, true)
         Equal(Wild.db.lfg.keystoneButtons, true)
         Equal(Wild.OpenNativeSettings("Soiree"), false)
+        Equal(Wild.OpenNativeSettings("Auto Reply"), false)
         assert(state.messages[#state.messages]:find("not available", 1, true))
     end },
     { "Forever slash commands do not claim unavailable options were enabled", function()
@@ -2300,7 +2093,7 @@ local tests = {
     end },
     { "actor context menus stay open for label toggles and close on stale data", function()
         for _, namespace in ipairs({ "", "Native" }) do
-            local Wild, state, env, _, _, Load = NewEnvironment()
+            local Wild, state, env, _, Load = NewEnvironment()
             Load("Settings.lua")
             Wild.db.actors.characters["Test-Realm"] = { name = "Test", realm = "Realm" }
             Wild.db.actors.labels = { { name = "First" }, { name = "Second" } }
@@ -2348,4 +2141,4 @@ for _, test in ipairs(tests) do
         print("FAIL " .. test[1] .. ": " .. tostring(message))
     end
 end
-assert(failed == 0, failed .. " native settings tests failed")
+assert(failed == 0, failed .. " settings window tests failed")

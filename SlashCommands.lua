@@ -169,7 +169,7 @@ RegisterCommand("reset", { { "", "Reset Wild settings and clear this client's co
 end)
 
 RegisterCommand("native", {
-    { "[<page>]", "Open Wild settings or go to a page by name, for example speed." },
+    { "[<page>]", "Legacy shortcut. Open the Wild window or go to a page by name, for example speed." },
 }, function(args)
     local page = #args > 0 and table.concat(args, " ") or nil
     Wild.OpenSettings(page)
